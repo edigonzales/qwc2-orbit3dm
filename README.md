@@ -45,8 +45,8 @@ separat ausführen.
 Die [Safari-Abnahme](docs/safari-abnahme.md) hält die Tests, Korrekturen und
 die Sichtprüfung in der geschützten Solothurner Publikation fest.
 
-In einem bestehenden QWC2-Client kann `Orbit3DM.jsx` als Plugin registriert
-werden.
+Die [SO!GIS-Integrationsanleitung](docs/sogis-integration.md) beschreibt den
+Build, den Einbau in den Web GIS Client und die Freischaltung für `geo.so.ch/map`.
 
 ## GitHub Pages
 
