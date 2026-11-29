@@ -58,3 +58,5 @@ Ein zweiter, fokussierter OpenCode-Lauf hinterfragte `close()` und die Menüsema
 DeepSeek V4.1 Flash lieferte einen fokussierten Review des SDK-Cleanups. Der vermutete offene Promise wird über das Signal in `withTimeout` beendet. Die Bereinigung des nativen Hotspots entfernt den Eintrag jeweils in `restorePlanarPhotoHotspot`. Der SDK-Test prüft beide Freigaben. Die Anfragen zum vollständigen Diff endeten bei beiden Reviewern mit Timeout. Der vollständige Diff wurde im eigenen Abschlussreview geprüft.
 
 Zum Abschluss waren `npm run setup`, 13 Node-Tests, der Chromium-Test und `npm run build` erfolgreich. Der separate SOGIS-Produktionsbuild war ebenfalls erfolgreich. Beide Builds meldeten die üblichen Webpack-Grössenwarnungen.
+
+Der erste CI-Lauf erreichte den Chromium-Test, fand aber vor dem Dockwechsel keine verwendbare Kamera. Die Folgekorrektur gibt dem Test einen festen EPSG:3857-Startpunkt und wartet auf eine tatsächlich geöffnete Aufnahme, bevor er Docking und Wiederöffnen prüft. Sie ändert nur den Browsertest.

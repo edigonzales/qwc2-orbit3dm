@@ -42,7 +42,8 @@ test('QWC-Menü, Kartenauswahl und Orbit-Fenster im Browser', {timeout: 60000}, 
         theme.backgroundLayers = [];
         await route.fulfill({response, json: result});
     });
-    await page.goto(base + '/map/', {waitUntil: 'domcontentloaded'});
+    const start = '839620,5975653';
+    await page.goto(base + '/map/?t=default&c=' + encodeURIComponent(start) + '&s=1890', {waitUntil: 'domcontentloaded'});
     const menu = page.getByText('Karte & Werkzeuge', {exact: true});
     const menuItem = text => page.locator('.appmenu-menu-item-label').filter({hasText: new RegExp('^' + text + '$')});
     const camera = page.getByRole('button', {name: 'Strassenbilder'});
@@ -50,6 +51,10 @@ test('QWC-Menü, Kartenauswahl und Orbit-Fenster im Browser', {timeout: 60000}, 
     const center = page.getByRole('button', {name: 'Kartenmitte'});
     const pick = page.getByRole('button', {name: 'Aufnahme wählen'});
     const showCamera = page.getByRole('button', {name: 'Auf Karte zeigen'});
+    const readyCamera = showCamera.and(page.locator('button:enabled'));
+    const map = page.locator('.ol-viewport');
+
+    await map.locator('canvas').first().waitFor();
 
     await menu.click();
     await menuItem('Ebenen und Legende').click();
@@ -57,8 +62,15 @@ test('QWC-Menü, Kartenauswahl und Orbit-Fenster im Browser', {timeout: 60000}, 
     await page.getByText('Werkzeuge', {exact: true}).click();
     await menuItem('Strassenbilder').click();
     assert.equal(await pick.isEnabled(), false);
+    await page.waitForURL(url => url.searchParams.get('c') === start && url.searchParams.has('l'));
     await center.click();
-    await image.waitFor({state: 'visible'});
+    try {
+        await readyCamera.waitFor();
+    } catch (error) {
+        t.diagnostic('Karten-URL: ' + page.url());
+        t.diagnostic('Orbit: ' + (await page.locator('.orbit3dm-panel').innerText()).replace(/\s+/g, ' '));
+        throw error;
+    }
     const session = await image.elementHandle();
 
     const rightWindow = page.locator('.resizeable-window-split-right').filter({has: image});
@@ -85,7 +97,6 @@ test('QWC-Menü, Kartenauswahl und Orbit-Fenster im Browser', {timeout: 60000}, 
     await page.locator('#LayerTree .sidebar-titlebar-closeicon').click();
     await pick.click();
     assert.equal(await pick.getAttribute('aria-pressed'), 'true');
-    const map = page.locator('.ol-viewport');
     const {x, y, width, height} = await map.boundingBox();
     await map.click({position: {x: width / 2, y: height / 2}});
     await page.getByRole('button', {name: 'Aufnahme wählen', pressed: false}).waitFor();
