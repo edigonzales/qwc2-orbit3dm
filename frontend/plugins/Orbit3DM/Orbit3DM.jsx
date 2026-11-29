@@ -62,27 +62,27 @@ function ViewerPanel({publisher, publication, searchRadius, boundedSearch, creat
         let instance;
         let observer;
         const container = host.current;
+        function resetWorkspace(state) {
+            activeSearch.current?.abort();
+            activeSearch.current = null;
+            cameraRef.current = null;
+            setWorkspace(state);
+            setSearching(false);
+            setCamera(null);
+            setHasPhoto(false);
+            setStatus(null);
+            setSidebarUnavailable(false);
+            setPrevious(false);
+            dispatch(removeLayer(targetLayer));
+        }
         async function initialize() {
             setViewer(null);
-            if (!publisher || !publication) {
-                setWorkspace('error');
-                return;
-            }
-            setWorkspace('loading');
+            resetWorkspace(publisher && publication ? 'loading' : 'error');
+            if (!publisher || !publication) return;
+
             const callbacks = {
                 workspace(open) {
-                    if (abort.signal.aborted) return;
-                    activeSearch.current?.abort();
-                    activeSearch.current = null;
-                    setSearching(false);
-                    setWorkspace(open ? 'ready' : 'login');
-                    setStatus(null);
-                    setCamera(null);
-                    cameraRef.current = null;
-                    setHasPhoto(false);
-                    setSidebarUnavailable(false);
-                    setPrevious(false);
-                    dispatch(removeLayer(targetLayer));
+                    if (!abort.signal.aborted) resetWorkspace(open ? 'ready' : 'login');
                 },
                 camera(next) {
                     if (abort.signal.aborted) return;

@@ -4,8 +4,8 @@ Ausgangsstand `e64bec5` auf `main`, Node 22, QWC2 `2026.0.30` und Orbit SDK `26.
 
 | Befund | Betroffene Stellen und kleine Korrektur | Regressionsrisiko |
 | --- | --- | --- |
-| Plugin und Demo sind vermischt | `frontend/js/Orbit3DM.jsx`, `js/orbit/`, `appConfig.js` und die eigenständige SDK-Seite. Das Plugin als kopierbaren Ordner mit einem Einstiegspunkt anordnen. | Fixture, Bentley und die SDK-Testseite verlieren ihre Einstiege. |
-| Das Menü aktiviert eine künstliche URL | `OrbitAppMenu.jsx` und `appConfig.js`. Für den zusätzlichen Menüeintrag den QWC2-Menüpfad mit einem kleinen Host-Anschluss verwenden. | Ein normales exklusives Werkzeug schliesst den Viewer oder beendet das bereits aktive Werkzeug. |
+| Plugin und Demo sind vermischt | `frontend/js/Orbit3DM.jsx`, `js/orbit/`, `frontend/js/app.jsx` und die eigenständige SDK-Seite. Das Plugin als kopierbaren Ordner mit einem Einstiegspunkt anordnen. | Fixture, Bentley und die SDK-Testseite verlieren ihre Einstiege. |
+| Das Menü aktiviert eine künstliche URL | `OrbitAppMenu` in `frontend/js/app.jsx`. Für den zusätzlichen Menüeintrag den QWC2-Menüpfad mit einem kleinen Host-Anschluss verwenden. | Ein normales exklusives Werkzeug schliesst den Viewer oder beendet das bereits aktive Werkzeug. |
 | Webpack verändert QWC2-Quellcode | `qwc-compat-loader.cjs`. Native Fenster- und Portal-API für den Wechsel des Dockrands prüfen. | Veraltete Kartenränder beim Wechsel der Bildschirmbreite, verlorene Viewer-Sitzung bei Remount. |
 | SDK-Interna und überholte Suchanfragen | `js/orbit/sdk.js`. Öffentliche Methoden und Events bevorzugen, verbleibende Ausnahmen prüfen und eingrenzen. | Veralteter Keil, fehlerhafte Lupe, Sitzungswechsel während einer Fotoanfrage. |
 | Konfiguration, Projektion und Build hängen an Demo-Annahmen | Plugin, `scripts/setup.cjs`, `webpack.config.js`, Sprachdatei. Host-Properties und vorhandene QWC2-Transformation verwenden, npm-Setup vereinfachen. | Falsche Marker ausserhalb LV95, Start oder Pages-Build schlägt fehl. |
@@ -31,10 +31,30 @@ R1.2 · Das optionale TopBar-Binding leitet genau einen nativen Menüeintrag zur
 
 Die Suche wird bereits vor den Footprints gesperrt. Beim Ausblenden, Workspace-Wechsel und Unmount endet die Wartezeit auf alte Antworten. Aufruf und Freigabe der Karte prüfen den jeweiligen Abbruch. Orbit bietet für bereits ausgelöste native Fotoöffnungen keinen Abbruchparameter. Deren verspätete Antworten schliessen keine neue QWC-Suche ab. Listener, Animation-Callbacks und Timer werden freigegeben.
 
-13 Tests und der Produktionsbuild waren erfolgreich. Im öffentlichen Bentley-Profil erschienen eine sphärische Aufnahme und ihr Blickkeil. Beim Wechsel zu 3D verschwand die Kamerafunktion und bei der Rückkehr war sie wieder verfügbar. Die Orbit-Seitenleiste liess sich einblenden. Die Tests prüfen den Minimap-Stil und den Lupenfehler isoliert, einschliesslich Freigabe und Cleanup. Die geschützte Solothurner Publikation zeigte im neu geladenen Safari den Login. Ihre Lupen- und Minimap-Abnahme bleibt daher offen.
+13 Tests und der Produktionsbuild waren erfolgreich. Im öffentlichen Bentley-Profil erschienen eine sphärische Aufnahme und ihr Blickkeil. Beim Wechsel zu 3D verschwand die Kamerafunktion und bei der Rückkehr war sie wieder verfügbar. Die Orbit-Seitenleiste liess sich einblenden. Die Tests prüfen den Minimap-Stil und den Lupenfehler isoliert, einschliesslich Freigabe und Cleanup. Die geschützte Solothurner Publikation zeigte im neu geladenen Safari den Login. Vor der anschliessenden Anmeldung war die Live-Prüfung von Lupe und Übersichtskarte offen.
 
 [Bentley Viewer3DM API](https://sdk.3dmapping.cloud/26.2.0/reference_docs/classes/Viewer3DM.html) · [ViewerActions](https://sdk.3dmapping.cloud/26.2.0/reference_docs/classes/ViewerActions.html) · [Viewer SDK 26.2.0](https://cdn.3dmapping.cloud/26.2.0/javascript/viewer_sdk_javascript.js)
 
 Nachtrag nach der Anmeldung in Safari. Die geschützte Solothurner Publikation öffnete bei 2’618’463 / 1’240’128 ein Panorama. Die native Lupe öffnete das planare Bild ohne den früheren Laufzeitfehler. Zentrierung und Blickkeil waren im Detailbild ausgeblendet und standen nach der Rückkehr wieder zur Verfügung. Der Schalter blendete die schwebende Referenzkarte aus und wieder ein. Die dort freigegebene Seitenleiste liess sich unabhängig davon einblenden.
 
 R1.4 · Publisher, Publikation, Suchradius und Kartenknopf sind reguläre Plugin-Properties. QWC2 übernimmt die nötigen Transformationen zur Kartenprojektion; Orbit bleibt bei LV95. Im englischen Fixture mit einem temporären EPSG:3857-Thema erschien die Aufnahme an der Rötistrasse und die Zentrierung folgte dem zweiten Kamerapunkt in EPSG:3857. Auf einer frischen Kopie erzeugte die normale npm-Installation die Iconfont. Der zweite Start installierte nichts nach. Die 13 Tests und der Produktionsbuild waren erfolgreich.
+
+## R1.5 · Integration und Gesamtprüfung
+
+Der unveränderte QWC2-Kern lief in der echten SOGIS-App mit dem separat registrierten Plugin. Im Browser blieben Messwerkzeug und Foto nach Schliessen und Wiederöffnen über das native Menü erhalten. Das reproduzierbare Vorgehen steht in der [SOGIS-Abnahme](sogis-integration.md). Die GitHub-Pages-Pipeline prüft Pull Requests und publiziert Builds von `main`.
+
+Die Node-Suite prüft unter anderem sphärische Footprints, Distanzen und Gleichstand, Konfiguration, Renderingzustände, Workspace-Wechsel, späte Antworten und Freigabe von SDK-Ressourcen. Der Chromium-Test läuft mit dem echten QWC2 und dem Fixture. Er prüft konkurrierende Werkzeuge, einen einzelnen Kartenklick, rechts/unten andocken, Sitzungserhalt, Kamerazentrierung in EPSG:3857 und die Suche ausserhalb der Abdeckung. Die Browserabnahme mit Bentley und in der angemeldeten Solothurner Safari-Sitzung sind separat aufgeführt.
+
+Der Menü-URL-Befehl, die Context-Wrappers der Demo, der Webpack-Quellpatch und der eigene SHA-256-Installationsstempel entfallen. Die produktiven Abhängigkeiten bleiben gleich. Playwright Core ist nur Werkzeug für den Browserregressionstest. Bei den angepassten Laufzeit- und Setup-Dateien steigt der Umfang von 1’105 auf 1’147 Zeilen. Der zusätzliche Code liegt vor allem in Abbruch und Cleanup des SDK sowie im optionalen Host-Anschluss. Der wiederverwendbare Kern hat 783 Zeilen gegenüber 764 im Ausgangsstand. Tests und Dokumentation machen den grössten Teil des Gesamtdiffs aus.
+
+Der Abschlussreview ergänzt einen Regressionstest für den Wechsel zur einzigen verbleibenden Panoramaansicht nach Schliessen des aktiven nativen Views. Beim Wechsel der Plugin-Konfiguration werden Kamerastand und Kartenmarker bereits vor dem neuen Workspace zurückgesetzt.
+
+### Unabhängige Reviews
+
+OpenCode 2.3.0 mit Infomaniak Qwen 3.8 prüfte den produktiven Code-Diff. Drei Hinweise liessen sich am Code und mit der Browserabnahme entkräften. `adaptConfig` setzt Publisher und Publikation für den Standardstart. Ausblenden bricht die Auswahl ab und leert den aktiven Request vor dem nächsten Render. Die Dev-TopBar und der getestete SOGIS-Host übergeben `OrbitAppMenu` explizit an die native Menükomponente.
+
+Ein zweiter, fokussierter OpenCode-Lauf hinterfragte `close()` und die Menüsemantik. `resetWorkspace(false)` bricht den laufenden Request ab und setzt den Bereitschaftszustand zurück. Ein zusätzlicher Test deckt das Schliessen während der Footprints-Abfrage ab. Der Menüeintrag öffnet die Nebenansicht absichtlich über den eigenen Sichtbarkeitszustand. Die exklusive QWC-Aufgabe bleibt dabei aktiv.
+
+DeepSeek V4.1 Flash lieferte einen fokussierten Review des SDK-Cleanups. Der vermutete offene Promise wird über das Signal in `withTimeout` beendet. Die Bereinigung des nativen Hotspots entfernt den Eintrag jeweils in `restorePlanarPhotoHotspot`. Der SDK-Test prüft beide Freigaben. Die Anfragen zum vollständigen Diff endeten bei beiden Reviewern mit Timeout. Der vollständige Diff wurde im eigenen Abschlussreview geprüft.
+
+Zum Abschluss waren `npm run setup`, 13 Node-Tests, der Chromium-Test und `npm run build` erfolgreich. Der separate SOGIS-Produktionsbuild war ebenfalls erfolgreich. Beide Builds meldeten die üblichen Webpack-Grössenwarnungen.

@@ -6,6 +6,7 @@
     "predev": "node scripts/setup.cjs --if-needed",
     "dev": "npm --prefix frontend start",
     "test": "node --test frontend/dev/*.test.*",
-    "build": "npm --prefix frontend run build"
+    "build": "npm --prefix frontend run build",
+    "test:browser": "node --test frontend/dev/orbit.browser.mjs"
   }
 }

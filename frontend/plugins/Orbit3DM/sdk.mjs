@@ -86,7 +86,7 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
 
     // The public field-of-view API exposes geometry for every view. These 26.2.0
     // internals supply the active layout, transitional state and sidebar mode.
-    const internals = () => viewer.getProperty('JS_SDK_VERSION') === sdkVersion ? viewer.Yie : undefined;
+    const internals = () => viewer.getProperty?.('JS_SDK_VERSION') === sdkVersion ? viewer.Yie : undefined;
     const nativeViews = () => internals()?.dataStore?.orbitManager?.orbitViewers ?? [];
 
 
@@ -97,8 +97,10 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
     function readCamera(viewId) {
         const fields = viewer.getFieldOfViews2D().toArray().filter(item => item.properties?.get('renderMode'));
         const workspaceState = internals()?.dataStore?.activeWorkspaceState;
-        const selectedId = viewId ?? workspaceState?.viewerLayout?.getMaximizedView()?.id ??
-            activeViewId ?? (fields.length === 1 ? fields[0].properties.get('viewId') : undefined);
+        const layout = workspaceState?.viewerLayout;
+        if (layout?.getAllViewers?.(false).every(view => view.id !== activeViewId)) activeViewId = undefined;
+        const selectedId = viewId ?? layout?.getMaximizedView()?.id ?? activeViewId ??
+            (fields.length === 1 ? fields[0].properties.get('viewId') : undefined);
         if (selectedId == null || workspaceState?.findViewerState?.(selectedId)?.openingPhoto) return null;
         const selected = fields.find(item => item.properties.get('viewId') === selectedId);
         if (selected?.properties.get('renderMode') !== mode) return null;

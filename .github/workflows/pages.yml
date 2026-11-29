@@ -3,13 +3,15 @@ name: GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: github-pages
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'github-pages' }}
   cancel-in-progress: false
 
 jobs:
@@ -24,12 +26,16 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm run setup
       - run: npm test
+      - run: npm --prefix frontend exec -- playwright-core install --only-shell --with-deps chromium
+      - run: npm run test:browser
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: frontend/prod
 
   deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

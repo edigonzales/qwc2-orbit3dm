@@ -218,6 +218,14 @@ test('Die aktive Orbit-Ansicht liefert Kamerapunkt und Keil zusammen', async t =
         assert.equal(adapter.refreshCamera().id, 'pano2');
         sdkViewer.fields[1] = field('3d', '', 80, 50, '2');
         assert.equal(adapter.refreshCamera(), null);
+
+        const layout = sdkViewer.Yie.dataStore.activeWorkspaceState.viewerLayout;
+        layout.getMaximizedView = () => undefined;
+        layout.getAllViewers = () => [{id: '2'}];
+        sdkViewer.fields = [field(spherical, 'pano2', 80, 50, '2')];
+        sdkViewer.onPhotoClosed.emit();
+        flushFrame();
+        assert.equal(camera.id, 'pano2');
         delete sdkViewer.Yie.dataStore.activeWorkspaceState;
     });
 
@@ -262,8 +270,14 @@ test('Die aktive Orbit-Ansicht liefert Kamerapunkt und Keil zusammen', async t =
         assert.equal(hostView.openPhotoObject(spherical, planar, {startupFocusPosition: 5}), 5);
         assert.equal(hostView.openPhotoObject('3d', planar, null), null);
 
+        const lateFootprints = Promise.withResolvers();
+        sdkViewer.getFootprints2D = () => lateFootprints.promise;
+        const active = adapter.openNear([position.x, position.y]);
         adapter.close();
         adapter.close();
+        assert.equal(await active, 'unavailable');
+        assert.equal(await adapter.openNear([position.x, position.y]), 'unavailable');
+        lateFootprints.resolve({toArray: () => []});
         assert.equal(closed, 1);
         assert.equal(hostView.openPhotoObject, original);
         assert.equal(frames.size, 0);
