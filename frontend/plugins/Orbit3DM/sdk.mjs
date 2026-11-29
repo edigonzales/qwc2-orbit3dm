@@ -41,22 +41,20 @@ async function withTimeout(promise, ms) {
     }
 }
 
-export async function createOrbitViewer(container, config, callbacks, signal) {
+export async function createOrbitViewer(container, config, callbacks, signal, credentials) {
     const sdk = await loadSdk();
     signal.throwIfAborted();
     const {AMap, Bounds, Constants, SDKViewer} = sdk;
-    const demo = config.profile === 'bentley';
     const login = new AMap();
     login.set(Constants.LOGIN_MODE, Constants.LOGINMODE_PUBLISHER);
     login.set(Constants.LOGIN_HOST, config.publisher);
     login.set(Constants.LOGIN_PUBLICATION_NAME, config.publication);
-    if (demo) {
-        // Published example account for the public Bentley SDK demonstration.
-        login.set(Constants.LOGIN_USERNAME, 'demo');
-        login.set(Constants.LOGIN_PASSWORD, 'demo');
+    if (credentials) {
+        login.set(Constants.LOGIN_USERNAME, credentials.username);
+        login.set(Constants.LOGIN_PASSWORD, credentials.password);
     }
     const options = new AMap();
-    options.set(demo ? Constants.STARTUP_AUTO_LOGIN : Constants.STARTUP_PRESET_LOGIN, login);
+    options.set(credentials ? Constants.STARTUP_AUTO_LOGIN : Constants.STARTUP_PRESET_LOGIN, login);
     options.set(Constants.STARTUP_CRS, orbitCrs);
     options.set(Constants.STARTUP_ADD_MAPOBJECT_CAMERA_PROPERTIES, true);
     if (config.boundedSearch) {

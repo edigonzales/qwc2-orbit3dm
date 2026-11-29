@@ -5,7 +5,7 @@ import {once} from 'node:events';
 import {createRequire} from 'node:module';
 import test from 'node:test';
 
-import {cameraFeatures, nearestFootprint, square} from '../js/orbit/geometry.mjs';
+import {cameraFeatures, nearestFootprint, square} from '../plugins/Orbit3DM/geometry.mjs';
 
 const require = createRequire(import.meta.url);
 const {adaptConfig, adaptThemes, createRemoteMiddleware, isPublicRead} = require('../server/remote.cjs');

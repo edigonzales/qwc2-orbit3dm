@@ -1,4 +1,6 @@
-import {distance, searchRadius} from './geometry.mjs';
+import {distance, searchRadius} from '../plugins/Orbit3DM/geometry.mjs';
+
+import './fixture.css';
 
 const photos = [
     {id: 'test-1', x: 2607869.16, y: 1228269.06},

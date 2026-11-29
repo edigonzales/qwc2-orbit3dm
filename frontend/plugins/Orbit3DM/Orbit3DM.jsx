@@ -10,24 +10,15 @@ import LocaleUtils from 'qwc2/utils/LocaleUtils';
 import PropTypes from 'prop-types';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {cameraFeatures, mapCrs, searchRadius} from './orbit/geometry.mjs';
-import {createOrbitViewer} from './orbit/sdk';
+import {cameraFeatures, mapCrs, searchRadius} from './geometry.mjs';
+import {createOrbitViewer} from './sdk.mjs';
 
 import './Orbit3DM.css';
 
 const cameraLayer = 'orbit3dm-camera';
 const targetLayer = 'orbit3dm-target';
-const profile = process.env.OrbitProfile;
-const bentley = profile === 'bentley';
 const tr = (key, ...args) => LocaleUtils.tr('orbit3dm.' + key, ...args);
-const createViewer = process.env.OrbitProfile === 'fixture'
-    ? (container, config, callbacks, signal) => import('./orbit/fixture').then(({createFixtureViewer}) => {
-        signal.throwIfAborted();
-        return createFixtureViewer(container, config, callbacks);
-    })
-    : createOrbitViewer;
-
-function ViewerPanel({publisher, publication, boundedSearch, visible, onClose}) {
+function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo, visible, onClose}) {
     const dispatch = useDispatch();
     const map = useSelector(state => state.map);
     const mapTaskActive = useSelector(state => Boolean(state.task?.id || state.task?.blocked));
@@ -87,20 +78,14 @@ function ViewerPanel({publisher, publication, boundedSearch, visible, onClose}) 
                     if (next) setHasPhoto(true);
                 }
             };
-            const config = {
-                profile,
-                publisher: bentley ? 'https://publisher.orbitgt.com' : publisher,
-                publication: bentley ? 'demo.mobilemapping' : publication,
-                boundedSearch
-            };
-            instance = await createViewer(container, config, callbacks, abort.signal);
+            instance = await createViewer(container, {publisher, publication, boundedSearch}, callbacks, abort.signal);
             if (abort.signal.aborted) {
                 instance.close();
                 return;
             }
             setViewer(instance);
             // Workspace may already have opened with the fixture.
-            setWorkspace(current => current === 'loading' ? (bentley ? 'connecting' : 'login') : current);
+            setWorkspace(current => current === 'loading' ? (demo ? 'connecting' : 'login') : current);
             function resize() {
                 if (container.clientWidth && container.clientHeight) instance.resize(container.clientWidth, container.clientHeight);
             }
@@ -117,7 +102,7 @@ function ViewerPanel({publisher, publication, boundedSearch, visible, onClose}) 
             observer?.disconnect();
             instance?.close();
         };
-    }, [attempt, publisher, publication, boundedSearch, dispatch]);
+    }, [attempt, publisher, publication, boundedSearch, createViewer, demo, dispatch]);
 
     useEffect(() => () => {
         dispatch(removeLayer(cameraLayer));
@@ -227,7 +212,7 @@ function ViewerPanel({publisher, publication, boundedSearch, visible, onClose}) 
                 </div>
                 {selecting && <div className="orbit3dm-message" role="status">{tr('pickPrompt')}</div>}
                 {notice && <div className="orbit3dm-message" role="status">{notice}{previous ? ' · ' + tr('previous') : ''}</div>}
-                {bentley && ready && <div className="orbit3dm-message">{tr('demo')}</div>}
+                {demo && ready && <div className="orbit3dm-message">{tr('demo')}</div>}
                 <div className="orbit3dm-stage">
                     <div className="orbit3dm-view" ref={host} />
                     {covered && <div className="orbit3dm-cover">{searching ? tr('searching') : tr('choose')}</div>}
@@ -249,7 +234,8 @@ function ViewerPanel({publisher, publication, boundedSearch, visible, onClose}) 
 
 export default function Orbit3DM({
     buttonPosition = 5, publisher = 'https://www.digitalmaps.ch',
-    publication = '150449_Kantonsstrassen_Solothurn', boundedSearch = false, visible: controlledVisible, onVisibilityChange
+    publication = '150449_Kantonsstrassen_Solothurn', boundedSearch = false,
+    createViewer = createOrbitViewer, demo = false, visible: controlledVisible, onVisibilityChange
 }) {
     const [localVisible, setLocalVisible] = useState(false);
     const [hasOpened, setHasOpened] = useState(false);
@@ -266,7 +252,7 @@ export default function Orbit3DM({
                     button?.setAttribute('aria-expanded', String(visible));
                 }}
                 position={buttonPosition} tooltip={tr('title')} />
-            {(visible || hasOpened) && <ViewerPanel boundedSearch={boundedSearch} onClose={() => setVisible(false)}
+            {(visible || hasOpened) && <ViewerPanel boundedSearch={boundedSearch} createViewer={createViewer} demo={demo} onClose={() => setVisible(false)}
                 publication={publication} publisher={publisher} visible={visible} />}
         </>
     );
@@ -275,6 +261,8 @@ export default function Orbit3DM({
 Orbit3DM.propTypes = {
     boundedSearch: PropTypes.bool,
     buttonPosition: PropTypes.number,
+    createViewer: PropTypes.func,
+    demo: PropTypes.bool,
     onVisibilityChange: PropTypes.func,
     publication: PropTypes.string,
     publisher: PropTypes.string,

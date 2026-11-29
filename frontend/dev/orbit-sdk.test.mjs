@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {createOrbitViewer} from '../js/orbit/sdk.js';
+import {createOrbitViewer} from '../plugins/Orbit3DM/sdk.mjs';
 
 const position = {x: 2618468, y: 1240132, crs: '2056'};
 const spherical = 'photo_spherical';

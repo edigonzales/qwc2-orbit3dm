@@ -45,8 +45,32 @@ separat ausführen.
 Die [Safari-Abnahme](docs/safari-abnahme.md) hält die Tests, Korrekturen und
 die Sichtprüfung in der geschützten Solothurner Publikation fest.
 
-In einem bestehenden QWC2-Client kann `Orbit3DM.jsx` als Plugin registriert
-werden.
+## In eine QWC2-Anwendung integrieren
+
+Den Ordner `frontend/plugins/Orbit3DM/` nach `js/plugins/Orbit3DM/` der
+Host-App kopieren. In `js/appConfig.js` ergänzen.
+
+```js
+import Orbit3DMPlugin from './plugins/Orbit3DM/Orbit3DM';
+// In pluginsDef.plugins neben den bestehenden Plugins
+// Orbit3DMPlugin,
+```
+
+In `static/config.json` unter `plugins.common` einen Eintrag ergänzen.
+
+```json
+{
+  "name": "Orbit3DM",
+  "cfg": {
+    "publisher": "https://www.digitalmaps.ch",
+    "publication": "150449_Kantonsstrassen_Solothurn"
+  }
+}
+```
+
+Die Komponente importiert die Styles. Die Schlüssel in
+`frontend/static/translations/de-CH_overrides.json` in die gleichnamige
+Sprachdatei der Host-App übernehmen. Der Kameraknopf öffnet das Plugin.
 
 ## GitHub Pages
 
@@ -63,7 +87,7 @@ GitHub Actions veröffentlicht den Build bei Änderungen auf `main`.
 Starte im Repository einen lokalen HTTP-Server mit Python 3.
 
 ```sh
-python3 -m http.server 8765 --bind 127.0.0.1
+python3 -m http.server 8765 --bind 127.0.0.1 --directory examples/sdk
 ```
 
 1. Öffne [http://127.0.0.1:8765/](http://127.0.0.1:8765/) in Safari.

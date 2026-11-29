@@ -17,7 +17,8 @@ import {ZoomInPlugin, ZoomOutPlugin} from 'qwc2/plugins/ZoomButtons';
 import locale from 'qwc2/static/translations/de-CH.json';
 import {createRoot} from 'react-dom/client';
 
-import Orbit3DM from './Orbit3DM';
+import Orbit3DM from '../plugins/Orbit3DM/Orbit3DM';
+import {createOrbitViewer} from '../plugins/Orbit3DM/sdk.mjs';
 
 import '../icons/build/qwc2-icons.css';
 import translations from '../static/translations/de-CH_overrides.json';
@@ -49,11 +50,26 @@ function Orbit3DMPlugin(props) {
     return <Orbit3DM {...props} visible={visible} onVisibilityChange={setVisible} />;
 }
 
+const orbitConfig = process.env.OrbitProfile === 'fixture' ? {
+    createViewer: async (container, config, callbacks, signal) => {
+        const {createFixtureViewer} = await import('./fixture');
+        signal.throwIfAborted();
+        return createFixtureViewer(container, config, callbacks);
+    }
+} : process.env.OrbitProfile === 'bentley' ? {
+    publisher: 'https://publisher.orbitgt.com',
+    publication: 'demo.mobilemapping',
+    demo: true,
+    // Published account for the public Bentley SDK demo.
+    createViewer: (container, config, callbacks, signal) =>
+        createOrbitViewer(container, config, callbacks, signal, {username: 'demo', password: 'demo'})
+} : {};
+
 const appConfig = {
     getDefaultLocale: () => 'de-CH',
     defaultLocaleData: {...locale, messages: {...locale.messages, ...translations.messages}},
     initialState: {defaultState: {}, mobile: {}},
-    pluginsDef: {cfg: {}, plugins: {
+    pluginsDef: {cfg: {Orbit3DMPlugin: orbitConfig}, plugins: {
         MapPlugin: MapPlugin({LocateSupport}),
         HomeButtonPlugin,
         LocateButtonPlugin,
