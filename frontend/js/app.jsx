@@ -45,7 +45,7 @@ const orbitConfig = process.env.OrbitProfile === 'fixture' ? {
 } : {};
 
 const appConfig = {
-    getDefaultLocale: () => 'de-CH',
+    getDefaultLocale: () => url.searchParams.get('lang') || 'de-CH',
     defaultLocaleData: {...locale, messages: {...locale.messages, ...translations.messages}},
     initialState: {defaultState: {}, mobile: {}},
     pluginsDef: {cfg: {Orbit3DMPlugin: orbitConfig}, plugins: {

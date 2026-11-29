@@ -29,7 +29,11 @@ function adaptConfig(input) {
         }
         config.plugins[device] = [
             ...entries,
-            {name: 'Orbit3DM', cfg: {buttonPosition: device === 'desktop' ? 5 : 3}}
+            {name: 'Orbit3DM', cfg: {
+                publisher: 'https://www.digitalmaps.ch',
+                publication: '150449_Kantonsstrassen_Solothurn',
+                buttonPosition: device === 'desktop' ? 5 : 3
+            }}
         ];
     }
     for (const key of ['authServiceUrl', 'cccConfigService', 'startupTask', 'permalinkServiceUrl',

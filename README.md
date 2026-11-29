@@ -70,7 +70,20 @@ In `static/config.json` unter `plugins.common` einen Eintrag ergänzen.
 
 Die Komponente importiert die Styles. Die Schlüssel in
 `frontend/static/translations/de-CH_overrides.json` in die gleichnamige
-Sprachdatei der Host-App übernehmen. Der Kameraknopf öffnet das Plugin.
+jeweiligen Sprachdateien der Host-App übernehmen. Die Dateien für `de-CH`
+und `en-US` liegen unter `frontend/static/translations/`. Der Kameraknopf
+öffnet das Plugin.
+
+`publisher` und `publication` sind Pflichtfelder. `buttonPosition` bestimmt
+die Reihenfolge unter den Kartenknöpfen (Standard 5). `searchRadius` ist
+die maximale Entfernung in Metern (Standard 50). `boundedSearch` aktiviert
+optional die räumliche SDK-Suche bei fehlenden sphärischen Footprints. Der
+Adapter prüft auch dabei den Radius. Diese Option ist standardmässig aus.
+
+Orbit kommuniziert in LV95 (`2056`). QWC2 transformiert Suchziele aus der
+aktuellen Kartenprojektion nach `EPSG:2056` und stellt Kamerapunkt und
+Blickkeil aus diesem CRS in der Kartenprojektion dar. `?lang=en-US` öffnet
+den Entwicklungsclient auf Englisch.
 
 Für einen zusätzlichen Menüeintrag `OrbitAppMenu.jsx` als
 `AppMenu` an `TopBarPlugin` bzw. `SoTopBarPlugin` übergeben.

@@ -5,6 +5,7 @@ const HtmlWebpackPlugin = require('html-webpack-plugin');
 const {createRemoteMiddleware} = require('./server/remote.cjs');
 
 module.exports = (_env, {mode}) => {
+    const languages = ['de-CH', 'en-US'];
     const qwc = path.dirname(require.resolve('qwc2-lts/package.json'));
     const profile = mode === 'development' ? process.env.ORBIT_PROFILE || 'solothurn' : 'solothurn';
     if (!['solothurn', 'fixture', 'bentley'].includes(profile)) throw new Error('Unbekanntes ORBIT_PROFILE');
@@ -42,12 +43,12 @@ module.exports = (_env, {mode}) => {
             new webpack.DefinePlugin({
                 'process.env.OrbitProfile': JSON.stringify(profile),
                 'process.env.BuildDate': JSON.stringify('dev'),
-                'process.env.AvailableLanguages': JSON.stringify(['de-CH'])
+                'process.env.AvailableLanguages': JSON.stringify(languages)
             }),
             new webpack.NormalModuleReplacementPlugin(/^openlayers$/, path.join(qwc, 'libs', 'openlayers')),
             new HtmlWebpackPlugin({template: './index.html'}),
             new CopyWebpackPlugin({patterns: [
-                {from: path.join(qwc, 'static/translations/de-CH.json'), to: 'translations/de-CH.json'},
+                ...languages.map(lang => ({from: path.join(qwc, `static/translations/${lang}.json`), to: `translations/${lang}.json`})),
                 {from: 'static', to: '.'}
             ]})
         ]

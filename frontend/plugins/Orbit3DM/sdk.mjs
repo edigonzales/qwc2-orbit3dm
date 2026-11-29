@@ -1,4 +1,4 @@
-import {distance, nearestFootprint, orbitCrs, searchRadius, square} from './geometry.mjs';
+import {defaultSearchRadius, distance, nearestFootprint, orbitCrs, square} from './geometry.mjs';
 
 const sdkVersion = '26.2.0';
 const sdkUrl = `https://cdn.3dmapping.cloud/${sdkVersion}/javascript/viewer_sdk_javascript.js`;
@@ -15,12 +15,12 @@ function loadSdk() {
                 if (sdk) resolve(sdk);
                 else {
                     script.remove();
-                    reject(new Error('Orbit SDK konnte nicht initialisiert werden.'));
+                    reject(new Error('Orbit SDK did not initialise'));
                 }
             };
             script.onerror = () => {
                 script.remove();
-                reject(new Error('Orbit SDK konnte nicht geladen werden.'));
+                reject(new Error('Orbit SDK could not load'));
             };
             document.head.append(script);
         }).catch(error => {
@@ -51,6 +51,7 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
     const sdk = await loadSdk();
     signal.throwIfAborted();
     const {AMap, Bounds, Constants, SDKViewer} = sdk;
+    const {searchRadius = defaultSearchRadius} = config;
     const login = new AMap();
     login.set(Constants.LOGIN_MODE, Constants.LOGINMODE_PUBLISHER);
     login.set(Constants.LOGIN_HOST, config.publisher);
@@ -69,7 +70,7 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
             sphericalStreetlevelSortingMethod: 3});
         options.set(Constants.STARTUP_WORKSPACE_STATE, state);
     }
-    const viewer = new SDKViewer('QWC2 · Strassenbilder', container, options);
+    const viewer = new SDKViewer('Orbit3DM', container, options);
     const subscriptions = [];
     let ready = false;
     let lastPanorama = null;
@@ -299,7 +300,7 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
                     viewer.getFootprints2D(Bounds.fromXY(orbitCrs, ...square(target, searchRadius)), 1000), 10000, requestSignal
                 );
                 requestSignal.throwIfAborted();
-                const footprint = nearestFootprint(points.toArray(), target);
+                const footprint = nearestFootprint(points.toArray(), target, searchRadius);
                 if (!footprint && !config.boundedSearch) return 'missing';
                 const visible = refreshCamera();
                 if (footprint && visible?.id === footprint.objectId &&

@@ -25,11 +25,17 @@ test('Die aktive Orbit-Ansicht liefert Kamerapunkt und Keil zusammen', async t =
     let openingCount = 0;
     let camera;
     let closed = 0;
+    const constants = {
+        LOGIN_MODE: 'loginMode', LOGINMODE_PUBLISHER: 'publisher', LOGIN_HOST: 'loginHost',
+        LOGIN_PUBLICATION_NAME: 'publication', STARTUP_PRESET_LOGIN: 'presetLogin',
+        STARTUP_CRS: 'crs', STARTUP_ADD_MAPOBJECT_CAMERA_PROPERTIES: 'cameraProperties'
+    };
     const frames = new Map();
     let frameId = 0;
     class SDKViewer {
-        constructor() {
+        constructor(_name, _container, options) {
             sdkViewer = this;
+            this.options = options;
             this.fields = [];
             this.version = '26.2.0';
             this.Yie = {dataStore: {orbitManager: {orbitViewers: []}}};
@@ -54,7 +60,8 @@ test('Die aktive Orbit-Ansicht liefert Kamerapunkt und Keil zusammen', async t =
             return {toArray: () => this.fields};
         }
 
-        async getFootprints2D() {
+        async getFootprints2D(bounds) {
+            this.footprintBounds = bounds;
             return {toArray: () => [{
                 objectType: 'footprint', symbolName: 'circle_filled', objectId: 'pano', spatialPoint: position
             }]};
@@ -75,7 +82,7 @@ test('Die aktive Orbit-Ansicht liefert Kamerapunkt und Keil zusammen', async t =
     };
     const globals = {
         window: {orbitgt: {mapping3d: {sdk: {viewer: {
-            SDKViewer, AMap: Map, Bounds: {fromXY() {}}, Constants: {}
+            SDKViewer, AMap: Map, Bounds: {fromXY: (...args) => args}, Constants: constants
         }}}}},
         document: {createElement: () => ({remove() { this.parentNode = null; }}),
             head: {append: script => script.onload()}},
@@ -94,7 +101,8 @@ test('Die aktive Orbit-Ansicht liefert Kamerapunkt und Keil zusammen', async t =
     const container = new EventTarget();
     const shadow = {append(style) { style.parentNode = this; this.style = style; }};
     container.firstElementChild = {shadowRoot: shadow};
-    adapter = await createOrbitViewer(container, {}, {
+    const config = {publisher: 'https://example.test', publication: 'test-publication', searchRadius: 40};
+    adapter = await createOrbitViewer(container, config, {
         workspace() {},
         camera(next) {
             camera = next;
@@ -109,6 +117,11 @@ test('Die aktive Orbit-Ansicht liefert Kamerapunkt und Keil zusammen', async t =
         return result;
     };
     assert.equal(await openNear(), 'opened');
+    const login = sdkViewer.options.get(constants.STARTUP_PRESET_LOGIN);
+    assert.equal(login.get(constants.LOGIN_HOST), config.publisher);
+    assert.equal(login.get(constants.LOGIN_PUBLICATION_NAME), config.publication);
+    assert.equal(sdkViewer.options.get(constants.STARTUP_CRS), '2056');
+    assert.deepEqual(sdkViewer.footprintBounds, ['2056', position.x - 40, position.y - 40, position.x + 40, position.y + 40]);
     assert.deepEqual(camera, {id: 'pano', viewId: '1', x: position.x, y: position.y, pan: 60, fov: 60});
 
     sdkViewer.fields = [field('photo_streetlevel', 'detail', 160)];
@@ -163,7 +176,7 @@ test('Die aktive Orbit-Ansicht liefert Kamerapunkt und Keil zusammen', async t =
         sdkViewer.onWorkspaceClosed.emit();
         sdkViewer.onWorkspaceOpened.emit();
         assert.equal(await oldSearch, 'unavailable');
-        oldFootprints.resolve(await originalFootprints());
+        oldFootprints.resolve(await originalFootprints.call(sdkViewer));
         await new Promise(resolve => setImmediate(resolve));
         flushFrame();
         assert.equal(openingCount, 2);

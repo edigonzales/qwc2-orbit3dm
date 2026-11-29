@@ -11,7 +11,7 @@ import LocaleUtils from 'qwc2/utils/LocaleUtils';
 import PropTypes from 'prop-types';
 import {useDispatch, useSelector} from 'react-redux';
 
-import {cameraFeatures, mapCrs, searchRadius} from './geometry.mjs';
+import {cameraFeatures, defaultSearchRadius, orbitMapCrs} from './geometry.mjs';
 import {createOrbitViewer} from './sdk.mjs';
 
 import './Orbit3DM.css';
@@ -25,7 +25,7 @@ export const setOrbit3DMVisible = visible => ({type: SET_VISIBLE, visible});
 
 ReducerIndex.register('orbit3dm', (state = false, action) => action.type === SET_VISIBLE ? action.visible : state);
 
-function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo, visible, onClose}) {
+function ViewerPanel({publisher, publication, searchRadius, boundedSearch, createViewer, demo, visible, onClose}) {
     const dispatch = useDispatch();
     const map = useSelector(state => state.map);
     const mapTaskActive = useSelector(state => Boolean(state.task?.id || state.task?.blocked));
@@ -64,6 +64,10 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
         const container = host.current;
         async function initialize() {
             setViewer(null);
+            if (!publisher || !publication) {
+                setWorkspace('error');
+                return;
+            }
             setWorkspace('loading');
             const callbacks = {
                 workspace(open) {
@@ -87,7 +91,7 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
                     if (next) setHasPhoto(true);
                 }
             };
-            instance = await createViewer(container, {publisher, publication, boundedSearch}, callbacks, abort.signal);
+            instance = await createViewer(container, {publisher, publication, searchRadius, boundedSearch}, callbacks, abort.signal);
             if (abort.signal.aborted) {
                 instance.close();
                 return;
@@ -112,7 +116,7 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
             observer?.disconnect();
             instance?.close();
         };
-    }, [attempt, publisher, publication, boundedSearch, createViewer, demo, dispatch]);
+    }, [attempt, publisher, publication, searchRadius, boundedSearch, createViewer, demo, dispatch]);
 
     useEffect(() => () => {
         dispatch(removeLayer(cameraLayer));
@@ -121,7 +125,7 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
 
     useEffect(() => {
         if (visible && camera) {
-            dispatch(addLayerFeatures({id: cameraLayer, projection: mapCrs, role: LayerRole.SELECTION},
+            dispatch(addLayerFeatures({id: cameraLayer, projection: orbitMapCrs, role: LayerRole.SELECTION},
                 cameraFeatures(camera), true));
         } else dispatch(removeLayer(cameraLayer));
     }, [camera, visible, dispatch]);
@@ -150,7 +154,7 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
     async function choose(coordinates) {
         setSelecting(false);
         if (!visible || !viewer || workspace !== 'ready' || activeSearch.current) return;
-        const target = CoordinatesUtils.reproject(coordinates, map.projection, mapCrs);
+        const target = CoordinatesUtils.reproject(coordinates, map.projection, orbitMapCrs);
         if (!target?.every(Number.isFinite)) return;
 
         const request = new AbortController();
@@ -173,8 +177,8 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
         setPrevious(Boolean(cameraRef.current));
         setStatus(result === 'missing' ? tr('missing', searchRadius) : tr('photoError'));
         if (result === 'missing') {
-            dispatch(addLayerFeatures({id: targetLayer, projection: mapCrs, role: LayerRole.SELECTION}, [{
-                id: 'search-target', type: 'Feature', crs: mapCrs, properties: {}, styleName: 'default',
+            dispatch(addLayerFeatures({id: targetLayer, projection: orbitMapCrs, role: LayerRole.SELECTION}, [{
+                id: 'search-target', type: 'Feature', crs: orbitMapCrs, properties: {}, styleName: 'default',
                 geometry: {type: 'Point', coordinates: target},
                 styleOptions: {circleRadius: 6, strokeWidth: 2, strokeColor: [143, 61, 8, 1], fillColor: [255, 183, 78, 0.35]}
             }], true));
@@ -203,7 +207,7 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
                         type="button">{tr('center')}</button>
                     <button disabled={!camera || searching} onClick={() => {
                         const current = viewer?.refreshCamera();
-                        if (current) dispatch(panTo([current.x, current.y], mapCrs));
+                        if (current) dispatch(panTo([current.x, current.y], orbitMapCrs));
                     }} type="button">{tr('showCamera')}</button>
                     {ready && viewer?.setSidebarVisible && (
                         <details className="orbit3dm-view-options">
@@ -247,14 +251,15 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
 }
 
 export default function Orbit3DM({
-    buttonPosition = 5, publisher = 'https://www.digitalmaps.ch',
-    publication = '150449_Kantonsstrassen_Solothurn', boundedSearch = false,
+    publisher, publication, buttonPosition = 5,
+    searchRadius = defaultSearchRadius, boundedSearch = false,
     createViewer = createOrbitViewer, demo = false
 }) {
     const dispatch = useDispatch();
     const visible = useSelector(state => state.orbit3dm);
     const [hasOpened, setHasOpened] = useState(false);
     const setVisible = next => dispatch(setOrbit3DMVisible(next));
+    const radius = Number.isFinite(searchRadius) && searchRadius > 0 ? searchRadius : defaultSearchRadius;
     useEffect(() => {
         if (visible) setHasOpened(true);
     }, [visible]);
@@ -267,7 +272,7 @@ export default function Orbit3DM({
                 }}
                 position={buttonPosition} tooltip={tr('title')} />
             {(visible || hasOpened) && <ViewerPanel boundedSearch={boundedSearch} createViewer={createViewer} demo={demo} onClose={() => setVisible(false)}
-                publication={publication} publisher={publisher} visible={visible} />}
+                publication={publication} publisher={publisher} searchRadius={radius} visible={visible} />}
         </>
     );
 }
@@ -277,6 +282,7 @@ Orbit3DM.propTypes = {
     buttonPosition: PropTypes.number,
     createViewer: PropTypes.func,
     demo: PropTypes.bool,
-    publication: PropTypes.string,
-    publisher: PropTypes.string
+    publication: PropTypes.string.isRequired,
+    publisher: PropTypes.string.isRequired,
+    searchRadius: PropTypes.number
 };

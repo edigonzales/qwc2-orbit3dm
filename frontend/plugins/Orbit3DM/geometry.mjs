@@ -1,6 +1,6 @@
-export const mapCrs = 'EPSG:2056';
 export const orbitCrs = '2056';
-export const searchRadius = 50;
+export const orbitMapCrs = 'EPSG:' + orbitCrs;
+export const defaultSearchRadius = 50;
 
 export function square([x, y], radius) {
     return [x - radius, y - radius, x + radius, y + radius];
@@ -10,9 +10,9 @@ export function distance(a, b) {
     return Math.hypot(a[0] - b[0], a[1] - b[1]);
 }
 
-export function nearestFootprint(candidates, target) {
+export function nearestFootprint(candidates, target, radius = defaultSearchRadius) {
     let nearest = null;
-    let bestDistance = searchRadius;
+    let bestDistance = radius;
     for (const candidate of candidates) {
         if (candidate.objectType !== 'footprint' || candidate.symbolName !== 'circle_filled' ||
             !candidate.objectId || !candidate.spatialPoint || String(candidate.spatialPoint.crs) !== orbitCrs) continue;
@@ -27,7 +27,7 @@ export function nearestFootprint(candidates, target) {
 
 export function cameraFeatures({x, y, pan, fov}) {
     const feature = (id, type, coordinates, style) => ({
-        id, type: 'Feature', crs: mapCrs, properties: {}, geometry: {type, coordinates},
+        id, type: 'Feature', crs: orbitMapCrs, properties: {}, geometry: {type, coordinates},
         styleName: 'default', styleOptions: style
     });
     const position = [x, y];
