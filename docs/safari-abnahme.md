@@ -1,5 +1,7 @@
 # Safari-Abnahme
 
+Die aktuelle R1-Abnahme steht in [r1-audit.md](r1-audit.md). Die folgenden Einträge dokumentieren frühere Stände.
+
 ## Blickkeil und Ansichtsoptionen
 
 - In der Solothurner Publikation bei LV95 **2’618’468 / 1’240’132** verschwand

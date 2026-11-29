@@ -45,8 +45,25 @@ separat ausführen.
 Die [Safari-Abnahme](docs/safari-abnahme.md) hält die Tests, Korrekturen und
 die Sichtprüfung in der geschützten Solothurner Publikation fest.
 
-In einem bestehenden QWC2-Client kann `Orbit3DM.jsx` als Plugin registriert
-werden.
+## In eine QWC2-Anwendung integrieren
+
+Der Plugin-Ordner `frontend/plugins/Orbit3DM/` enthält Komponente, Styles,
+SDK-Adapter und LV95-Helfer. Den Einstieg `Orbit3DM.jsx` unter
+`pluginsDef.plugins.Orbit3DMPlugin` registrieren und den Eintrag
+`"name": "Orbit3DM"` in der normalen Host-Konfiguration ergänzen.
+Die SOGIS-Anleitung zeigt die Registrierung, Sprachdateien und den optionalen
+Menüeintrag vollständig. [SOGIS-Integration](docs/sogis-integration.md)
+
+`publisher` und `publication` sind Pflichtfelder. `buttonPosition` bestimmt
+die Reihenfolge unter den Kartenknöpfen (Standard 5). `searchRadius` ist
+die maximale Entfernung in Metern (Standard 50). `boundedSearch` aktiviert
+optional die räumliche SDK-Suche bei fehlenden sphärischen Footprints. Der
+Adapter prüft auch dabei den Radius. Diese Option ist standardmässig aus.
+
+Orbit kommuniziert in LV95 (`2056`). QWC2 transformiert Suchziele aus der
+aktuellen Kartenprojektion nach `EPSG:2056` und stellt Kamerapunkt und
+Blickkeil aus diesem CRS in der Kartenprojektion dar. `?lang=en-US` öffnet
+den Entwicklungsclient auf Englisch.
 
 ## GitHub Pages
 
@@ -58,43 +75,26 @@ Die Anmeldung für Strassenbilder erfolgt im eingebetteten Orbit-Viewer.
 GitHub Actions veröffentlicht den Build bei Änderungen auf `main`.
 [Solothurner Prototyp auf GitHub Pages](https://edigonzales.github.io/qwc2-orbit3dm/)
 
-## Standalone-SDK-Prototyp in Safari
-
-Starte im Repository einen lokalen HTTP-Server mit Python 3.
+## Prüfung und SDK-Kompatibilität
 
 ```sh
-python3 -m http.server 8765 --bind 127.0.0.1
+npm run setup
+npm test
+npm --prefix frontend exec -- playwright-core install --only-shell chromium
+npm run test:browser
+npm run build
 ```
 
-1. Öffne [http://127.0.0.1:8765/](http://127.0.0.1:8765/) in Safari.
-2. Melde dich im eingebetteten Orbit Viewer mit deinem Digital-Survey-Konto an.
-   Der Publisher ist vorausgefüllt. Falls Orbit eine Publikationsauswahl zeigt,
-   wähle `150449_Kantonsstrassen_Solothurn`.
-3. Warte auf **Publikation geladen**. Klicke auf **Panorama öffnen** oder gib
-   zuerst andere LV95-Koordinaten ein. Das Beispiel liegt an der Rötistrasse in
-   Solothurn. Orbit sucht zur Zielkoordinate ein passendes sphärisches Panorama.
-   Sobald das Bild geöffnet ist, zeigt die Seite dessen Kameraposition und
-   Foto-ID an.
+Der Browsertest startet für die Dauer des Tests einen lokalen Fixture-Client.
+Er prüft das native QWC-Menü, responsive Kartenränder, den Erhalt der
+Bildquelle, den Schutz bei einem konkurrierenden Werkzeug und die
+Kamerakoordinaten in EPSG:3857. GitHub Actions führt die Prüfungen auch bei
+Pull Requests aus.
 
-**GeoJSON-Testpunkt anzeigen** setzt einen temporären Punkt etwa zehn Meter in
-die aktuelle Blickrichtung. Mit **GeoJSON-Testpunkt ausblenden** lässt er sich
-wieder entfernen.
-
-**Foto per SDK speichern** ruft das angezeigte Foto über `getPhoto()` ab. Die
-Methode ist in SDK 26.2.0 vorhanden. Der Server und das Bildformat bestimmen,
-welche Bilddaten zurückkommen. Den Download im Orbit-Ansichtsmenü kannst du
-für dieselbe Foto-ID separat testen, sofern er in der Publikation verfügbar ist.
-
-**WMS in 3D laden** importiert die farbige Landeskarte von swisstopo als
-WMS-Rasterressource der aktuellen Viewer-Sitzung und öffnet die 3D-Ansicht an
-den eingegebenen LV95-Koordinaten. Ein erneuter Klick verwendet dieselbe
-Ressource. **Panorama öffnen** führt zurück zum Strassenbild. Der Prototyp
-nutzt dafür den internen lokalen Dateiimport des Orbit SDK 26.2.0.
-
-Die Seite lädt das SDK vom Orbit-CDN. Gib deine Zugangsdaten im Orbit-Dialog
-erneut ein, damit der Viewer eine eigene Sitzung vom lokalen Origin aus
-öffnet. Für die spätere Integration den Login und das Streaming auch vom
-Origin des QWC2-Clients prüfen.
-
-[Orbit JavaScript SDK](https://kb.orbitgt.com/262/viewer/sdk/initialize_js)
-· [Viewer-API](https://sdk.3dmapping.cloud/26.2.0/reference_docs/classes/Viewer3DM.html)
+Das Plugin verwendet Orbit SDK `26.2.0`. Aktive Ansicht und Bildübergänge,
+Sidebar-Modus, Ausblenden der schwebenden Referenzkarte und die native Lupe
+benötigen einzelne versionsgebundene Zugriffe. Die [R1-Prüfung](docs/r1-audit.md)
+beschreibt die API-Grenzen und die Tests. Die [SOGIS-Abnahme](docs/sogis-integration.md)
+beschreibt den Einbau in die Solothurner App. Den separaten
+[SDK-Prototyp](examples/sdk/README.md) gibt es weiterhin für GeoJSON, Bildabruf
+und WMS-Experimente.

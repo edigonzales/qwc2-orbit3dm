@@ -1,11 +1,13 @@
-import {distance, searchRadius} from './geometry.mjs';
+import {defaultSearchRadius, distance} from '../plugins/Orbit3DM/geometry.mjs';
+
+import './fixture.css';
 
 const photos = [
     {id: 'test-1', x: 2607869.16, y: 1228269.06},
     {id: 'test-2', x: 2607880, y: 1228287}
 ];
 
-export function createFixtureViewer(container, _config, callbacks) {
+export function createFixtureViewer(container, {searchRadius = defaultSearchRadius}, callbacks) {
     container.innerHTML = `
         <div class="orbit-fixture">
             <div class="orbit-fixture-caption">Simulierte Bildquelle · Rötistrasse</div>
