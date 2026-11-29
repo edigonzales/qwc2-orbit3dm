@@ -18,3 +18,19 @@ Erhalten bleiben die Kartenmitte und einzelne Kartenwahl, die sphärische Suche 
 R1.1 · Der separat registrierbare Plugin-Ordner enthält Komponente, CSS, Adapter und Geometrien. Fixture und Bentley-Konfiguration liegen in der Dev-App, die unveränderte Testseite in `examples/sdk/`. Alle 9 Tests, der Produktionsbuild und das Öffnen einer Fixture-Aufnahme nach Dev-Server-Neustart waren erfolgreich. Der Diff enthält keine zusätzlichen Laufzeitabhängigkeiten.
 
 R1.2 · Das optionale TopBar-Binding leitet genau einen nativen Menüeintrag zur QWC-Store-Aktion. Layerbaum und Panorama blieben gleichzeitig sichtbar. Die native Fenster-API aktualisierte im Browser Kartenbreite und -höhe beim Wechsel 1240 → 760 → 1240 px. Abdocken gab die ganze Kartenbreite frei, Schliessen und Kameraknopf erhielten die geöffnete Fixture-Aufnahme. Der Webpack-Quellpatch und sein textbasierter Test entfallen. Die 8 übrigen Tests und der Produktionsbuild waren erfolgreich.
+
+## R1.3 · Orbit-SDK und asynchrone Suche
+
+| Stelle | Entscheidung in SDK 26.2.0 |
+| --- | --- |
+| Bereitschaft und Kartenwerte | Das dokumentierte `isReady` schützt die Initialisierung. `getFieldOfViews2D()` und die SDK-Signale liefern Position, Modus, Richtung und Öffnungswinkel. |
+| Aktive Ansicht, Maximierung und Bildübergang | Versionsgebundener, lesender Zugriff. `getFieldOfViews2D()` liefert alle Ansichten, `getViewVector()` keine eindeutige View-ID oder den Bildtyp. Das Workspace-Ereignis liefert einen verzögerten serialisierten Zustand. Der Adapter liest benötigte Layout- und Öffnungswerte einheitlich aus dem Workspace und ordnet Fokus-Ereignisse dem nativen View zu. |
+| Orbit-Seitenleiste | Bentley dokumentiert Aktionen für Sichtbarkeit und Position. Ein kleiner lesender Zugriff prüft die Publikationsfreigabe. `setSidebarMode` stellt nach dem Einblenden den bisherigen Modus wieder her. |
+| Übersichtskarte | Versionsgebundene CSS-Regel im Orbit-Root blendet nur die schwebende Referenzkarte samt Vergrösserungsknopf aus. Der SDK-Referenz sind Positionsänderung und Ansichtsabfragen zu entnehmen, aber kein Laufzeitschalter für die Anzeige. |
+| Lupe | Die ausgelieferte native Aktion übergibt im genauen planaren Zweig keine Optionen, der anschliessende Zugriff auf `startupFocusPosition` löst den dokumentierten Fehler aus. `openPhoto(MapObject)` ersetzt den nativen Hotspot nicht. Der Adapter füllt die fehlende Option ausschliesslich für diesen Aufruf und SDK 26.2.0 auf, stellt Originalmethoden beim Workspace-Wechsel oder Schliessen wieder her und testet den Fehlerpfad mit und ohne Eingriff. |
+
+Die Suche wird bereits vor den Footprints gesperrt. Beim Ausblenden, Workspace-Wechsel und Unmount endet die Wartezeit auf alte Antworten. Aufruf und Freigabe der Karte prüfen den jeweiligen Abbruch. Orbit bietet für bereits ausgelöste native Fotoöffnungen keinen Abbruchparameter. Deren verspätete Antworten schliessen keine neue QWC-Suche ab. Listener, Animation-Callbacks und Timer werden freigegeben.
+
+13 Tests und der Produktionsbuild waren erfolgreich. Im öffentlichen Bentley-Profil erschienen eine sphärische Aufnahme und ihr Blickkeil. Beim Wechsel zu 3D verschwand die Kamerafunktion und bei der Rückkehr war sie wieder verfügbar. Die Orbit-Seitenleiste liess sich einblenden. Die Tests prüfen den Minimap-Stil und den Lupenfehler isoliert, einschliesslich Freigabe und Cleanup. Die geschützte Solothurner Publikation zeigte im neu geladenen Safari den Login. Ihre Lupen- und Minimap-Abnahme bleibt daher offen.
+
+[Bentley Viewer3DM API](https://sdk.3dmapping.cloud/26.2.0/reference_docs/classes/Viewer3DM.html) · [ViewerActions](https://sdk.3dmapping.cloud/26.2.0/reference_docs/classes/ViewerActions.html) · [Viewer SDK 26.2.0](https://cdn.3dmapping.cloud/26.2.0/javascript/viewer_sdk_javascript.js)

@@ -43,11 +43,9 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
     const [attempt, setAttempt] = useState(0);
     const [searching, setSearching] = useState(false);
     const [previous, setPrevious] = useState(false);
-    const busy = useRef(false);
-    const searchId = useRef(0);
+    const activeSearch = useRef(null);
     const host = useRef(null);
     const cameraRef = useRef(null);
-    const visibleRef = useRef(visible);
 
     useEffect(() => {
         const query = matchMedia('(max-width: 840px)');
@@ -70,8 +68,8 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
             const callbacks = {
                 workspace(open) {
                     if (abort.signal.aborted) return;
-                    searchId.current += 1;
-                    busy.current = false;
+                    activeSearch.current?.abort();
+                    activeSearch.current = null;
                     setSearching(false);
                     setWorkspace(open ? 'ready' : 'login');
                     setStatus(null);
@@ -109,7 +107,8 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
         });
         return () => {
             abort.abort();
-            searchId.current += 1;
+            activeSearch.current?.abort();
+            activeSearch.current = null;
             observer?.disconnect();
             instance?.close();
         };
@@ -138,38 +137,42 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
         if (workspace === 'ready') viewer?.setOverviewVisible?.(overviewVisible);
     }, [viewer, workspace, overviewVisible]);
 
-    useEffect(() => {
-        visibleRef.current = visible;
-        if (!visible) dispatch(removeLayer(targetLayer));
+    useLayoutEffect(() => {
+        if (!visible) {
+            activeSearch.current?.abort();
+            activeSearch.current = null;
+            setSearching(false);
+            dispatch(removeLayer(targetLayer));
+        }
         if (!visible || mapTaskActive || workspace !== 'ready') setSelecting(false);
     }, [dispatch, mapTaskActive, visible, workspace]);
 
     async function choose(coordinates) {
         setSelecting(false);
-        if (!visible || !viewer || workspace !== 'ready' || busy.current) return;
+        if (!visible || !viewer || workspace !== 'ready' || activeSearch.current) return;
         const target = CoordinatesUtils.reproject(coordinates, map.projection, mapCrs);
         if (!target?.every(Number.isFinite)) return;
 
-        busy.current = true;
-        const request = ++searchId.current;
+        const request = new AbortController();
+        activeSearch.current = request;
         setPrevious(false);
         setSearching(true);
         setStatus(null);
         dispatch(removeLayer(targetLayer));
         let result;
         try {
-            result = await viewer.openNear(target);
+            result = await viewer.openNear(target, request.signal);
         } catch {
             result = 'unavailable';
         }
-        if (request !== searchId.current) return;
-        busy.current = false;
+        if (request.signal.aborted || request !== activeSearch.current) return;
+        activeSearch.current = null;
         setSearching(false);
         if (result === 'opened') return;
 
         setPrevious(Boolean(cameraRef.current));
         setStatus(result === 'missing' ? tr('missing', searchRadius) : tr('photoError'));
-        if (result === 'missing' && visibleRef.current) {
+        if (result === 'missing') {
             dispatch(addLayerFeatures({id: targetLayer, projection: mapCrs, role: LayerRole.SELECTION}, [{
                 id: 'search-target', type: 'Feature', crs: mapCrs, properties: {}, styleName: 'default',
                 geometry: {type: 'Point', coordinates: target},

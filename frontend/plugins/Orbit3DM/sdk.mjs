@@ -1,6 +1,7 @@
 import {distance, nearestFootprint, orbitCrs, searchRadius, square} from './geometry.mjs';
 
-const sdkUrl = 'https://cdn.3dmapping.cloud/26.2.0/javascript/viewer_sdk_javascript.js';
+const sdkVersion = '26.2.0';
+const sdkUrl = `https://cdn.3dmapping.cloud/${sdkVersion}/javascript/viewer_sdk_javascript.js`;
 const mode = 'photo_spherical';
 let loadingSdk;
 
@@ -30,14 +31,19 @@ function loadSdk() {
     return loadingSdk;
 }
 
-async function withTimeout(promise, ms) {
+async function withTimeout(promise, ms, signal) {
     let timer;
+    let abort;
     try {
+        signal.throwIfAborted();
         return await Promise.race([promise, new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new Error('Orbit antwortet nicht.')), ms);
+            abort = () => reject(signal.reason);
+            signal.addEventListener('abort', abort, {once: true});
+            timer = setTimeout(() => reject(new Error('Orbit request timed out')), ms);
         })]);
     } finally {
         clearTimeout(timer);
+        if (abort) signal.removeEventListener('abort', abort);
     }
 }
 
@@ -65,17 +71,23 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
     }
     const viewer = new SDKViewer('QWC2 · Strassenbilder', container, options);
     const subscriptions = [];
-    let workspace = 0;
     let ready = false;
     let lastPanorama = null;
     let camera = null;
     let activeViewId;
-    let choosing = false;
+    let search = null;
+    let closed = false;
     let pending = null;
     let frame = null;
     let sidebarMode = 1;
     let overviewStyle;
-    const patchedPhotoViews = new WeakSet();
+    const patchedPhotoViews = new Map();
+
+    // The public field-of-view API exposes geometry for every view. These 26.2.0
+    // internals supply the active layout, transitional state and sidebar mode.
+    const internals = () => viewer.getProperty('JS_SDK_VERSION') === sdkVersion ? viewer.Yie : undefined;
+    const nativeViews = () => internals()?.dataStore?.orbitManager?.orbitViewers ?? [];
+
 
     const subscribe = (event, listener) => {
         event.add(listener);
@@ -83,14 +95,11 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
     };
     function readCamera(viewId) {
         const fields = viewer.getFieldOfViews2D().toArray().filter(item => item.properties?.get('renderMode'));
-        const {activeWorkspaceState, orbitManager} = viewer.Yie?.dataStore ?? {};
-        const layout = activeWorkspaceState?.viewerLayout;
-        const requestedId = viewId ?? layout?.getMaximizedView()?.id;
-        const selectedId = requestedId ?? activeViewId;
-        const nativeView = orbitManager?.findOrbitViewerById(selectedId);
-        if (nativeView?.viewerState?.openingPhoto) return null;
-        const selected = fields.find(item => item.properties.get('viewId') === selectedId) ??
-            (requestedId == null && !nativeView ? fields[0] : null);
+        const workspaceState = internals()?.dataStore?.activeWorkspaceState;
+        const selectedId = viewId ?? workspaceState?.viewerLayout?.getMaximizedView()?.id ??
+            activeViewId ?? (fields.length === 1 ? fields[0].properties.get('viewId') : undefined);
+        if (selectedId == null || workspaceState?.findViewerState?.(selectedId)?.openingPhoto) return null;
+        const selected = fields.find(item => item.properties.get('viewId') === selectedId);
         if (selected?.properties.get('renderMode') !== mode) return null;
 
         const id = selected.properties.get('photoId');
@@ -111,29 +120,29 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
     }
 
     function refreshCamera() {
-        if (!ready || choosing || signal.aborted || !lastPanorama) return null;
+        if (!ready || pending || signal.aborted || !lastPanorama) return null;
         return publishCamera(readCamera());
     }
 
     function scheduleCamera() {
-        if (frame !== null) return;
+        if (!ready || closed || frame !== null) return;
         frame = requestAnimationFrame(() => {
             frame = null;
-            if (pending?.viewId != null) {
+            if (!pending) {
+                refreshCamera();
+            } else if (!pending.signal.aborted && pending.viewId != null) {
                 const next = readCamera(pending.viewId);
                 if (next && (!pending.id || next.id === pending.id)) {
                     pending.finish(pending.target && distance(pending.target, [next.x, next.y]) > searchRadius ? 'mismatch' : next);
                 }
-            } else {
-                refreshCamera();
             }
         });
     }
 
     function selectViewport(event) {
-        const views = viewer.Yie?.dataStore?.orbitManager?.orbitViewers ?? [];
+        if (!ready) return;
         const target = event.composedPath()[0];
-        const view = views.find(item => !item.view.isReference() &&
+        const view = nativeViews().find(item => !item.view.isReference() &&
             item.view.getMapViewerContext()?.getElement()?.contains(target));
         if (view) {
             activeViewId = view.view.getViewerId();
@@ -146,6 +155,7 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
             overviewStyle?.remove();
             return;
         }
+        if (!internals()) return;
         if (!overviewStyle) {
             overviewStyle = document.createElement('style');
             // Orbit 26.2 puts the reference-map resize button inside its floating viewport.
@@ -156,7 +166,7 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
     }
 
     function setSidebarVisible(show) {
-        const {dataStore, viewStore} = viewer.Yie ?? {};
+        const {dataStore, viewStore} = internals() ?? {};
         if (!show) {
             sidebarMode = dataStore?.activeWorkspaceState?.sidebarMode || sidebarMode;
             viewer.doAction('setSetting:sidebarVisible:false');
@@ -164,43 +174,59 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
         }
         viewer.doAction('setSetting:sidebarPosition:left');
         viewer.doAction('setSetting:sidebarVisible:true');
-        if (!dataStore?.showSidebar || !viewStore?.setSidebarMode) return false;
+        if (!dataStore?.showSidebar || !dataStore.activeWorkspaceState || !viewStore?.setSidebarMode) return false;
         if (!dataStore.activeWorkspaceState.sidebarMode) viewStore.setSidebarMode(sidebarMode);
         return true;
     }
     function fixPlanarPhotoHotspot() {
-        // SDK 26.2.0's native hotspot omits options, which the planar branch reads after opening the image.
-        const views = viewer.Yie?.dataStore?.orbitManager?.orbitViewers ?? [];
+        // The 26.2.0 native spherical hotspot calls the accurate planar branch without
+        // options. That branch reads startupFocusPosition after loading the detail.
+        const views = nativeViews();
+        for (const view of patchedPhotoViews.keys()) {
+            if (!views.includes(view)) restorePlanarPhotoHotspot(view);
+        }
         for (const view of views) {
-            const openPhotoObject = view.openPhotoObject;
-            if (patchedPhotoViews.has(view) || typeof openPhotoObject !== 'function') continue;
-            view.openPhotoObject = (renderMode, photo, options) => {
-                if (renderMode === mode && options == null && photo?.isPlanarCamera?.() && photo.hasAccurateProjection?.()) {
-                    options = {};
-                }
-                return openPhotoObject.call(view, renderMode, photo, options);
+            const original = view.openPhotoObject;
+            if (patchedPhotoViews.has(view) || typeof original !== 'function') continue;
+            const patched = function (renderMode, photo, options) {
+                const needsOptions = renderMode === mode && options == null &&
+                    photo?.isPlanarCamera?.() && photo.hasAccurateProjection?.();
+                return original.call(this, renderMode, photo, needsOptions ? {} : options);
             };
-            patchedPhotoViews.add(view);
+            view.openPhotoObject = patched;
+            patchedPhotoViews.set(view, {original, patched});
         }
     }
 
-    subscribe(viewer.onWorkspaceOpened, () => {
-        workspace += 1;
-        ready = true;
-        setSidebarVisible(false);
-        callbacks.workspace(true);
-    });
-    subscribe(viewer.onWorkspaceClosed, () => {
-        workspace += 1;
-        ready = false;
+    function restorePlanarPhotoHotspot(view) {
+        const {original, patched} = patchedPhotoViews.get(view);
+        if (view.openPhotoObject === patched) view.openPhotoObject = original;
+        patchedPhotoViews.delete(view);
+    }
+
+    function resetWorkspace(open) {
+        search?.abort();
+        search = null;
+        pending = null;
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null;
         lastPanorama = null;
         camera = null;
         activeViewId = undefined;
-        choosing = false;
-        pending?.finish('unavailable');
+        ready = open;
+        for (const view of patchedPhotoViews.keys()) restorePlanarPhotoHotspot(view);
+    }
+
+    subscribe(viewer.onWorkspaceOpened, () => {
+        resetWorkspace(true);
+        callbacks.workspace(true);
+    });
+    subscribe(viewer.onWorkspaceClosed, () => {
+        resetWorkspace(false);
         callbacks.workspace(false);
     });
     subscribe(viewer.onPhotoOpened, () => {
+        if (!ready) return;
         fixPlanarPhotoHotspot();
         scheduleCamera();
     });
@@ -210,30 +236,50 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
     container.addEventListener('focusin', selectViewport);
     container.addEventListener('pointerdown', selectViewport, true);
 
-    function openAndWait(target, id, open) {
-        return new Promise(resolve => {
-            const active = {
-                target, id,
-                finish(result) {
-                    clearTimeout(timer);
-                    pending = null;
-                    resolve(result);
-                }
-            };
-            const timer = setTimeout(() => active.finish('unavailable'), 15000);
-            pending = active;
-            Promise.resolve().then(open).then(viewId => {
-                if (pending !== active) return;
-                if (viewId == null) {
-                    active.finish(id ? 'unavailable' : 'missing');
-                } else {
-                    active.viewId = viewId;
-                    scheduleCamera();
-                }
-            }, () => {
-                if (pending === active) active.finish('unavailable');
+    async function openAndWait(target, id, requestSignal, open) {
+        const active = {target, id, signal: requestSignal};
+        pending = active;
+        try {
+            const opened = new Promise((resolve, reject) => {
+                active.finish = resolve;
+                Promise.resolve().then(() => {
+                    requestSignal.throwIfAborted();
+                    return open();
+                }).then(viewId => {
+                    if (pending !== active || requestSignal.aborted) return;
+                    if (viewId == null) resolve(id ? 'unavailable' : 'missing');
+                    else {
+                        active.viewId = viewId;
+                        scheduleCamera();
+                    }
+                }, reject);
             });
-        });
+            return await withTimeout(opened, 15000, requestSignal);
+        } catch {
+            return 'unavailable';
+        } finally {
+            if (pending === active) pending = null;
+        }
+    }
+
+    function close() {
+        if (closed) return;
+        closed = true;
+        resetWorkspace(false);
+        subscriptions.forEach(unsubscribe => unsubscribe());
+        container.removeEventListener('focusin', selectViewport);
+        container.removeEventListener('pointerdown', selectViewport, true);
+        overviewStyle?.remove();
+        viewer.close();
+    }
+
+    // Register signals before initialisation completes, including for automatic login.
+    try {
+        await viewer.isReady;
+        signal.throwIfAborted();
+    } catch (error) {
+        close();
+        throw error;
     }
 
     return {
@@ -243,27 +289,29 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
         resize(width, height) {
             viewer.setSize(width, height);
         },
-        async openNear(target) {
-            if (!ready || choosing) return 'unavailable';
-            const current = workspace;
-            const points = await withTimeout(
-                viewer.getFootprints2D(Bounds.fromXY(orbitCrs, ...square(target, searchRadius)), 1000), 10000
-            );
-            if (signal.aborted || workspace !== current || choosing) return 'unavailable';
-            const footprint = nearestFootprint(points.toArray(), target);
-            if (!footprint && !config.boundedSearch) return 'missing';
-            const visible = refreshCamera();
-            if (footprint && visible?.id === footprint.objectId &&
-                distance(target, [visible.x, visible.y]) <= searchRadius) return 'opened';
-
-            const previous = lastPanorama;
-            choosing = true;
-            publishCamera(null);
+        async openNear(target, selectionSignal) {
+            if (!ready || search || selectionSignal?.aborted || signal.aborted) return 'unavailable';
+            const current = new AbortController();
+            search = current;
+            const requestSignal = AbortSignal.any([signal, current.signal, ...(selectionSignal ? [selectionSignal] : [])]);
             try {
+                const points = await withTimeout(
+                    viewer.getFootprints2D(Bounds.fromXY(orbitCrs, ...square(target, searchRadius)), 1000), 10000, requestSignal
+                );
+                requestSignal.throwIfAborted();
+                const footprint = nearestFootprint(points.toArray(), target);
+                if (!footprint && !config.boundedSearch) return 'missing';
+                const visible = refreshCamera();
+                if (footprint && visible?.id === footprint.objectId &&
+                    distance(target, [visible.x, visible.y]) <= searchRadius) return 'opened';
+
+                const previous = lastPanorama;
+                publishCamera(null);
                 const result = footprint
-                    ? await openAndWait(target, footprint.objectId, () => viewer.openPhoto(footprint))
-                    : await openAndWait(target, null, () => viewer.addView(sdk.Coordinate.fromXY(orbitCrs, ...target), mode, true));
-                if (signal.aborted || workspace !== current) return 'unavailable';
+                    ? await openAndWait(target, footprint.objectId, requestSignal, () => viewer.openPhoto(footprint))
+                    : await openAndWait(target, null, requestSignal,
+                        () => viewer.addView(sdk.Coordinate.fromXY(orbitCrs, ...target), mode, true));
+                requestSignal.throwIfAborted();
                 if (typeof result === 'object') {
                     activeViewId = result.viewId;
                     publishCamera(result);
@@ -272,8 +320,9 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
                 if ((result === 'mismatch' || result === 'unavailable') && previous) {
                     const restore = new AMap();
                     restore.set(Constants.STARTUP_PHOTO_ID, previous.id);
-                    const restored = await openAndWait(null, previous.id, () => viewer.addViewWithOptions(undefined, undefined, true, restore));
-                    if (signal.aborted || workspace !== current) return 'unavailable';
+                    const restored = await openAndWait(null, previous.id, requestSignal,
+                        () => viewer.addViewWithOptions(undefined, undefined, true, restore));
+                    requestSignal.throwIfAborted();
                     if (typeof restored === 'object') {
                         activeViewId = restored.viewId;
                         publishCamera(restored);
@@ -284,20 +333,12 @@ export async function createOrbitViewer(container, config, callbacks, signal, cr
                     publishCamera(visible);
                 }
                 return result === 'mismatch' ? 'unavailable' : result;
+            } catch {
+                return 'unavailable';
             } finally {
-                if (workspace === current) choosing = false;
+                if (search === current) search = null;
             }
         },
-        close() {
-            ready = false;
-            workspace += 1;
-            subscriptions.forEach(unsubscribe => unsubscribe());
-            container.removeEventListener('focusin', selectViewport);
-            container.removeEventListener('pointerdown', selectViewport, true);
-            pending?.finish('unavailable');
-            if (frame !== null) cancelAnimationFrame(frame);
-            overviewStyle?.remove();
-            viewer.close();
-        }
+        close
     };
 }
