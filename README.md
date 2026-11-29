@@ -72,6 +72,19 @@ Die Komponente importiert die Styles. Die Schlüssel in
 `frontend/static/translations/de-CH_overrides.json` in die gleichnamige
 Sprachdatei der Host-App übernehmen. Der Kameraknopf öffnet das Plugin.
 
+Für einen zusätzlichen Menüeintrag `OrbitAppMenu.jsx` als
+`AppMenu` an `TopBarPlugin` bzw. `SoTopBarPlugin` übergeben.
+In dessen Konfiguration `appMenuClearsTask: false` setzen und unter
+`menuItems` im gewünschten Untermenü ergänzen.
+
+```json
+{"key": "Orbit3DM", "title": "orbit3dm.title", "icon": "camera"}
+```
+
+Der Anschluss verwendet QWC2s Menü und übersetzt diesen einen Task-Aufruf
+in die Sichtbarkeitsaktion des Plugins. Die übrigen Menüaktionen bleiben
+QWC2-Aufgaben. Hosts mit Kameraknopf brauchen diesen Anschluss nicht.
+
 ## GitHub Pages
 
 `npm run build` erstellt die statische Website in `frontend/prod/`.

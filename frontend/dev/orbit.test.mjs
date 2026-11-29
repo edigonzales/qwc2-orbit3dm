@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {createRequire} from 'node:module';
@@ -10,7 +9,6 @@ import {cameraFeatures, nearestFootprint, square} from '../plugins/Orbit3DM/geom
 const require = createRequire(import.meta.url);
 const {adaptConfig, adaptThemes, createRemoteMiddleware, isPublicRead} = require('../server/remote.cjs');
 const {createStaticConfiguration} = require('../server/static-config.cjs');
-const qwcCompatibility = require('../server/qwc-compat-loader.cjs');
 const point = (x, y, id, symbolName = 'circle_filled') => ({
     objectType: 'footprint', symbolName, objectId: id, spatialPoint: {x, y, crs: '2056'}
 });
@@ -63,7 +61,9 @@ test('Die Dev-Konfiguration registriert Karte und Viewer ohne Editierfunktionen'
     const topbar = {name: 'TopBar', cfg: {menuItems: [{key: 'LayerTree'}, tools]}};
     const entries = [topbar, {name: 'Editing'}, {name: 'OrbitDevLayers'}];
     const config = adaptConfig({plugins: {desktop: entries, mobile: entries}, editServiceUrl: '/api/data/v1/'});
-    const menu = {name: 'TopBar', cfg: {menuItems: [{key: 'LayerTree'}, {...tools, subitems: []}]}};
+    const orbitItem = {key: 'Orbit3DM', title: 'orbit3dm.title', icon: 'camera'};
+    const menu = {name: 'TopBar', cfg: {appMenuClearsTask: false,
+        menuItems: [{key: 'LayerTree'}, {...tools, subitems: [orbitItem]}]}};
     assert.deepEqual(config.plugins.desktop, [menu, {name: 'Orbit3DM', cfg: {buttonPosition: 5}}]);
     assert.deepEqual(config.plugins.mobile, [menu, {name: 'Orbit3DM', cfg: {buttonPosition: 3}}]);
     assert.equal('editServiceUrl' in config, false);
@@ -99,10 +99,4 @@ test('Der statische Build verwendet öffentliche Solothurner Dienste und relativ
     assert.equal(theme.featureInfoUrl, 'https://geo.so.ch/api/v1/featureinfo/somap');
     assert.deepEqual(theme.sublayers, [{name: 'example'}]);
     assert.equal(output.themes.themes.backgroundLayers[0].url, 'https://geo.so.ch' + tile);
-});
-
-test('Die QWC-Integration aktualisiert den Kartenrand bei einem Wechsel der Dockseite', () => {
-    const resourcePath = require.resolve('qwc2-lts/components/ResizeableWindow.js');
-    assert.match(qwcCompatibility(readFileSync(resourcePath, 'utf8')),
-        /splitScreenWhenDocked && \(this\.props\.dockable !== prevProps\.dockable/);
 });

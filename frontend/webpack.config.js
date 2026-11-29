@@ -33,8 +33,6 @@ module.exports = (_env, {mode}) => {
         },
         module: {
             rules: [
-                {include: path.join(qwc, 'components', 'ResizeableWindow.js'),
-                    use: path.resolve(__dirname, 'server/qwc-compat-loader.cjs')},
                 {test: /\.jsx?$/, include: ['js', 'plugins'].map(dir => path.resolve(__dirname, dir)), use: 'babel-loader'},
                 {test: /\.css$/, use: ['style-loader', 'css-loader']},
                 {test: /\.(woff2?|png|jpe?g|gif|svg|glb)$/, type: 'asset/inline'}

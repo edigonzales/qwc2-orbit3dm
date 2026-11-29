@@ -1,10 +1,11 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 
 import {addLayerFeatures, LayerRole, removeLayer} from 'qwc2/actions/layers';
 import {panTo} from 'qwc2/actions/map';
 import MapButton from 'qwc2/components/MapButton';
 import MapSelection from 'qwc2/components/MapSelection';
 import ResizeableWindow from 'qwc2/components/ResizeableWindow';
+import ReducerIndex from 'qwc2/reducers/index';
 import CoordinatesUtils from 'qwc2/utils/CoordinatesUtils';
 import LocaleUtils from 'qwc2/utils/LocaleUtils';
 import PropTypes from 'prop-types';
@@ -18,11 +19,18 @@ import './Orbit3DM.css';
 const cameraLayer = 'orbit3dm-camera';
 const targetLayer = 'orbit3dm-target';
 const tr = (key, ...args) => LocaleUtils.tr('orbit3dm.' + key, ...args);
+const SET_VISIBLE = 'ORBIT3DM_SET_VISIBLE';
+
+export const setOrbit3DMVisible = visible => ({type: SET_VISIBLE, visible});
+
+ReducerIndex.register('orbit3dm', (state = false, action) => action.type === SET_VISIBLE ? action.visible : state);
+
 function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo, visible, onClose}) {
     const dispatch = useDispatch();
     const map = useSelector(state => state.map);
     const mapTaskActive = useSelector(state => Boolean(state.task?.id || state.task?.blocked));
-    const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 840px)').matches);
+    const [dock, setDock] = useState(() => matchMedia('(max-width: 840px)').matches ? 'bottom' : 'right');
+    const [windowDock, setWindowDock] = useState(dock);
     const [workspace, setWorkspace] = useState('loading');
     const [viewer, setViewer] = useState(null);
     const [camera, setCamera] = useState(null);
@@ -43,10 +51,13 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
 
     useEffect(() => {
         const query = matchMedia('(max-width: 840px)');
-        const update = event => setNarrow(event.matches);
+        const update = event => setDock(event.matches ? 'bottom' : 'right');
         query.addEventListener('change', update);
         return () => query.removeEventListener('change', update);
     }, []);
+
+    // A visibility transition updates QWC2 split margins. The portal keeps the SDK mounted.
+    useLayoutEffect(() => setWindowDock(dock), [dock]);
 
     useEffect(() => {
         const abort = new AbortController();
@@ -171,10 +182,10 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
     const notice = status || (searching ? tr('searching') : null);
     const covered = ready && (!hasPhoto || searching);
     return (
-        <ResizeableWindow detachable={false} dockable={narrow ? 'bottom' : 'right'}
+        <ResizeableWindow detachable={false} dockable={windowDock}
             icon="camera" initialHeight={Math.round(innerHeight * 0.50)}
             initialWidth={Math.max(320, Math.round(innerWidth * 0.43))}
-            initiallyDocked onClose={onClose} scrollable={false} splitScreenWhenDocked title={tr('title')} usePortal visible={visible}>
+            initiallyDocked onClose={onClose} scrollable={false} splitScreenWhenDocked title={tr('title')} usePortal visible={visible && windowDock === dock}>
             <div className="orbit3dm-panel" onKeyDown={event => {
                 if (event.key === 'Escape' && selecting) {
                     event.stopPropagation();
@@ -235,12 +246,12 @@ function ViewerPanel({publisher, publication, boundedSearch, createViewer, demo,
 export default function Orbit3DM({
     buttonPosition = 5, publisher = 'https://www.digitalmaps.ch',
     publication = '150449_Kantonsstrassen_Solothurn', boundedSearch = false,
-    createViewer = createOrbitViewer, demo = false, visible: controlledVisible, onVisibilityChange
+    createViewer = createOrbitViewer, demo = false
 }) {
-    const [localVisible, setLocalVisible] = useState(false);
+    const dispatch = useDispatch();
+    const visible = useSelector(state => state.orbit3dm);
     const [hasOpened, setHasOpened] = useState(false);
-    const visible = controlledVisible ?? localVisible;
-    const setVisible = onVisibilityChange ?? setLocalVisible;
+    const setVisible = next => dispatch(setOrbit3DMVisible(next));
     useEffect(() => {
         if (visible) setHasOpened(true);
     }, [visible]);
@@ -263,8 +274,6 @@ Orbit3DM.propTypes = {
     buttonPosition: PropTypes.number,
     createViewer: PropTypes.func,
     demo: PropTypes.bool,
-    onVisibilityChange: PropTypes.func,
     publication: PropTypes.string,
-    publisher: PropTypes.string,
-    visible: PropTypes.bool
+    publisher: PropTypes.string
 };

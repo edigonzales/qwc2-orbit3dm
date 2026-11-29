@@ -1,6 +1,5 @@
-import React, {createContext, useContext, useState} from 'react';
+import React from 'react';
 
-import AppMenu from 'qwc2/components/AppMenu';
 import SearchBox from 'qwc2/components/SearchBox';
 import StandardApp from 'qwc2/components/StandardApp';
 import BackgroundSwitcherPlugin from 'qwc2/plugins/BackgroundSwitcher';
@@ -17,7 +16,8 @@ import {ZoomInPlugin, ZoomOutPlugin} from 'qwc2/plugins/ZoomButtons';
 import locale from 'qwc2/static/translations/de-CH.json';
 import {createRoot} from 'react-dom/client';
 
-import Orbit3DM from '../plugins/Orbit3DM/Orbit3DM';
+import Orbit3DMPlugin from '../plugins/Orbit3DM/Orbit3DM';
+import OrbitAppMenu from '../plugins/Orbit3DM/OrbitAppMenu';
 import {createOrbitViewer} from '../plugins/Orbit3DM/sdk.mjs';
 
 import '../icons/build/qwc2-icons.css';
@@ -28,27 +28,6 @@ for (const key of [...url.searchParams.keys()]) {
     if (key === 'localConfig' || key.startsWith('config:')) url.searchParams.delete(key);
 }
 if (url.href !== location.href) history.replaceState(null, '', url);
-
-const OrbitWindowContext = createContext(null);
-const openOrbitCommand = 'orbit3dm:open';
-
-function OrbitAppMenu({menuItems, openExternalUrl, ...props}) {
-    const {setVisible} = useContext(OrbitWindowContext);
-    const tools = {key: 'Orbit3DM', title: 'orbit3dm.title', icon: 'camera', url: openOrbitCommand};
-    const items = menuItems.map(item => item.key === 'Tools'
-        ? {...item, subitems: [...(item.subitems || []), tools]} : item);
-    if (!items.some(item => item.key === 'Tools')) items.push({key: 'Tools', icon: 'tools', subitems: [tools]});
-    return <AppMenu {...props} appMenuClearsTask={false} menuItems={items}
-        openExternalUrl={(target, ...args) => {
-            if (target === openOrbitCommand) setVisible(true);
-            else openExternalUrl(target, ...args);
-        }} />;
-}
-
-function Orbit3DMPlugin(props) {
-    const {visible, setVisible} = useContext(OrbitWindowContext);
-    return <Orbit3DM {...props} visible={visible} onVisibilityChange={setVisible} />;
-}
 
 const orbitConfig = process.env.OrbitProfile === 'fixture' ? {
     createViewer: async (container, config, callbacks, signal) => {
@@ -85,11 +64,4 @@ const appConfig = {
     }}
 };
 
-function DevelopmentApp() {
-    const [visible, setVisible] = useState(false);
-    return <OrbitWindowContext.Provider value={{visible, setVisible}}>
-        <StandardApp appConfig={appConfig} />
-    </OrbitWindowContext.Provider>;
-}
-
-createRoot(document.getElementById('container')).render(<DevelopmentApp />);
+createRoot(document.getElementById('container')).render(<StandardApp appConfig={appConfig} />);
