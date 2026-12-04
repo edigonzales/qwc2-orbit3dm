@@ -115,7 +115,7 @@ uneindeutige Läufe werden unter `unklar` mit exportiert.
 ### UTC je Orbit-Ressource bestätigen
 
 Die Orbit-Anzeigezeit wurde bei den Testpaketen provisorisch verwendet.
-Für den Serienexport benötigt jede Orbit-Ressource eine unabhängig
+Für den Export mit bestätigter Zeit benötigt jede Orbit-Ressource eine unabhängig
 bestätigte UTC-Aufnahmezeit für dieselbe Foto-ID, zum Beispiel aus der
 Originaltrajektorie mit dokumentierter Zeitbasis. Vergleiche sie mit dem
 Orbit-Rohzeitwert des Fotos. Die Referenzdatei heisst standardmässig
@@ -149,6 +149,21 @@ Das Beispiel zeigt das Format mit fiktiver Ressourcen- und Foto-ID.
 voraus, dass er mit der unabhängigen UTC-Referenz übereinstimmt.
 Das Skript prüft die Rechnung anhand des Referenzeintrags. Ressourcen
 ohne Bestätigung bleiben im Prüfbericht offen.
+
+Für einen vorläufigen Export lässt sich die Orbit-Anzeigezeit für eine
+bestimmte Ressource freigeben. Für FID 110 ist das `1054`.
+
+```sh
+python3 scripts/road-export.py export --axes 110 --workers 2 \
+  --use-orbit-display-time 1054 --metadata-backend docker \
+  --output "$HOME/Downloads/orbit-panorama-export/fid-110-orbit-zeit"
+```
+
+Die Zeit wird ohne Abzug im UTC-Format in JPEG und CSV geschrieben. Sollte
+der Orbit-Rohwert GPS-Zeit sein, liegen die Zeiten der Befahrung 2025 dadurch
+18 Sekunden zu spät. `fotoindex.csv` und `pruefbericht.json` weisen diese
+Zeitbasis als vorläufig aus. Für `retry` im selben Ordner gib die Option
+erneut an. Ein bestätigter Eintrag in `utc-ressourcen.json` hat Vorrang.
 
 ### Lokal schreiben oder Docker wiederverwenden
 
@@ -204,7 +219,7 @@ Pro FID gibt es einen Ordner mit `fotoindex.csv` und `pruefbericht.json`.
 Jeder Befahrungslauf enthält die JPEGs in Originalauflösung und seine
 eigene `panoramax.csv`. Das Skript prüft die EXIF- und XMP-Werte und
 vergleicht die komprimierten Bilddaten mit dem Orbit-SDK-JPEG. Es schreibt
-WGS84-Koordinaten, bestätigte UTC, `equirectangular` und `GPSImgDirection`
+WGS84-Koordinaten, die Aufnahmezeit im UTC-Format, `equirectangular` und `GPSImgDirection`
 mit geografischem Nordbezug. Rundet der gemessene Bildmittenwinkel auf
 0°, schreibt es für die getestete Panoramax-Version 1°. Der gemessene
 Winkel bleibt in `fotoindex.csv` erhalten. Die Ausgaben bleiben lokal.

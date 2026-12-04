@@ -35,6 +35,7 @@ DOWNLOADS = Path.home() / "Downloads"
 INDEX = DOWNLOADS / "orbit-panorama-export/fotoindex.sqlite"
 ESTIMATED_BYTES = 2_180_000
 ASSETS = {"index.html", "app.js", "photo-export.mjs", "road-export.mjs"}
+PROVISIONAL_ORBIT_TIME = "orbit-display-provisional"
 
 
 def readonly(path):
@@ -252,6 +253,8 @@ class Job:
         destination = self.progress.output / self.catalog.folder(self.fid)
         destination.mkdir(exist_ok=True)
         status, details, coverage = Counter(), [], []
+        provisional = {photo.resource for photo in self.photos
+                       if self.utc.get(photo.resource, {}).get("basis") == PROVISIONAL_ORBIT_TIME}
         for (_, track), direction, photos in photo_runs(self.photos):
             written = []
             for photo in photos:
@@ -265,6 +268,8 @@ class Job:
                 elif good:
                     label, reason = "geprüft", ""
                     written.append((photo, metadata["csv"]))
+                    if metadata.get("utc_basis") == PROVISIONAL_ORBIT_TIME:
+                        provisional.add(photo.resource)
                 elif photo.resource not in self.utc:
                     label, reason = "wartet auf UTC", "UTC-Referenz fehlt"
                 elif record is not None:
@@ -275,7 +280,8 @@ class Job:
                 details.append((photo.resource, photo.id, track, direction, photo.station, photo.distance, label, reason,
                                 record["relative_path"] if good else "", metadata.get("orbit_timestamp", ""),
                                 metadata.get("heading", ""), metadata.get("position", ["", "", ""])[2],
-                                metadata.get("csv", {}).get("Exif.GPSInfo.GPSImgDirection", "")))
+                                metadata.get("csv", {}).get("Exif.GPSInfo.GPSImgDirection", ""),
+                                metadata.get("utc_basis", "")))
             coverage.append({"lauf": track, "richtung": direction, "erwartet": len(photos), "geprüft": len(written)})
             if written:
                 group = self.progress.output.joinpath(*self.paths[written[0][0].key][:-1])
@@ -287,12 +293,13 @@ class Job:
                     write_csv(stale, CSV_COLUMNS, ())
         write_csv(destination / "fotoindex.csv",
                   ("resource", "photo_id", "lauf", "richtung", "station_m", "abstand_m", "status", "grund",
-                   "datei", "orbit_rohzeit", "winkel_gemessen", "z_lv95", "winkel_exif"), details)
+                   "datei", "orbit_rohzeit", "winkel_gemessen", "z_lv95", "winkel_exif", "zeitbasis"), details)
         write_json(destination / "pruefbericht.json", {
             "fid": self.fid, "erwartet": len(self.photos), "vollstaendig": status["geprüft"] == len(self.photos),
             "status": dict(status), "befahrung": coverage,
             "utc_referenzen": {resource: self.utc[resource] for resource in sorted({photo.resource for photo in self.photos})
-                                if resource in self.utc},
+                                if resource in self.utc and resource not in provisional},
+            "orbit_anzeigezeit_vorlaeufig": sorted(provisional),
         })
 
     def next(self, client, resume=False):
@@ -369,7 +376,7 @@ class Job:
             raise ValueError("Die Kameraprojektion passt nicht zur Position im Fotoindex.")
         reference = self.utc[photo.resource]
         time = utc_time(raw, reference["basis"])
-        if photo.id == reference["photo_id"] and Decimal(raw) != Decimal(reference["orbit_timestamp"]):
+        if photo.id == reference.get("photo_id") and Decimal(raw) != Decimal(reference["orbit_timestamp"]):
             raise ValueError("Orbit-Rohwert dieses Fotos stimmt nicht mit der UTC-Referenz überein.")
         lon, lat, heading = camera_angles(position, ray, self.gdal)
         row = make_metadata(photo.filename, lon, lat, time, heading)
@@ -520,6 +527,10 @@ def run(args, catalog, utc):
             missing = resources.difference(utc)
             if missing:
                 print(f"Wartet auf UTC-Referenz: {', '.join(sorted(missing))}", flush=True)
+            provisional = sorted(resource for resource in resources & utc.keys()
+                                 if utc[resource]["basis"] == PROVISIONAL_ORBIT_TIME)
+            if provisional:
+                print(f"Vorläufige Orbit-Anzeigezeit für Ressourcen: {', '.join(provisional)}", flush=True)
             with TemporaryDirectory(prefix=".road-", dir=output) as staging:
                 job = Job(args, catalog, progress, utc, Path(gdal).resolve(), backend, Path(staging))
                 server = ExportServer(args.port, job)
@@ -555,6 +566,8 @@ def main():
         if name != "list":
             command.add_argument("--axes", type=axes_arg, required=True)
             command.add_argument("--utc-config", type=Path)
+            command.add_argument("--use-orbit-display-time", metavar="RESSOURCEN-ID", action="append", default=[],
+                                 help="Orbit-Anzeigezeit für diese Ressource vorläufig verwenden, falls keine UTC-Referenz vorliegt.")
         if name in ("export", "retry"):
             command.add_argument("--output", type=Path, required=True)
             command.add_argument("--metadata-backend", choices=("auto", "local", "docker"), default="auto")
@@ -581,6 +594,8 @@ def main():
         if unknown:
             raise ValueError(f"Unbekannte FIDs: {', '.join(map(str, sorted(unknown)))}")
         utc = load_utc_config(args.utc_config or args.index.parent / "utc-ressourcen.json", required=bool(args.utc_config))
+        for resource in args.use_orbit_display_time:
+            utc.setdefault(resource, {"basis": PROVISIONAL_ORBIT_TIME})
         if args.command == "plan":
             for fid in args.axes:
                 photos = catalog.photos(fid)
@@ -591,9 +606,14 @@ def main():
                 print(f"FID {fid} · {name} · {len(photos)} JPEGs · ca. {len(photos)*ESTIMATED_BYTES / 1e9:.2f} GB")
                 print("  " + " · ".join(f"{direction}: {coverage[direction]}"
                                         for direction in ("aufsteigend", "absteigend", "unklar")))
-                missing = sorted({p.resource for p in photos}.difference(utc))
+                resources = {photo.resource for photo in photos}
+                missing = sorted(resources.difference(utc))
                 if missing:
                     print(f"  UTC-Referenz fehlt: {', '.join(missing)}")
+                provisional = sorted(resource for resource in resources & utc.keys()
+                                     if utc[resource]["basis"] == PROVISIONAL_ORBIT_TIME)
+                if provisional:
+                    print(f"  Vorläufige Orbit-Anzeigezeit: {', '.join(provisional)}")
             return
         if args.limit is not None and args.limit < 1:
             raise ValueError("--limit muss positiv sein.")
