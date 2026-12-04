@@ -1,5 +1,8 @@
 "use strict";
 
+import { initializePhotoExport } from "./photo-export.mjs";
+import { initializeRoadExport } from "./road-export.mjs";
+
 const publisher = "https://www.digitalmaps.ch";
 const publication = "150449_Kantonsstrassen_Solothurn";
 const crs = "2056";
@@ -80,6 +83,11 @@ async function initialize() {
     options.set(Constants.STARTUP_CRS, crs);
 
     const viewer = new SDKViewer("QWC2 Orbit3DM", container, options);
+    if (new URLSearchParams(location.search).has("road-export")) {
+        initializeRoadExport(viewer, crs);
+    } else {
+        initializePhotoExport(viewer, sdk, crs);
+    }
     const testPointLayer = "GeoJSON-Testpunkt";
     let workspace = null;
     let opening = false;

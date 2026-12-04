@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Orbit 3DM – Kantonsstrassen Solothurn</title>
     <script defer src="https://cdn.3dmapping.cloud/26.2.0/javascript/viewer_sdk_javascript.js"></script>
-    <script defer src="./app.js"></script>
+    <script type="module" src="./app.js?v=road-export"></script>
     <style>
         * { box-sizing: border-box; }
 
@@ -67,6 +67,24 @@
         </form>
         <p id="status" role="status">Orbit SDK wird geladen …</p>
         <p id="camera" hidden></p>
+        <div id="photo-export" hidden>
+            <label for="export-scope">Fotoindex</label>
+            <select id="export-scope">
+                <option value="pilot">T12-Pilot</option>
+                <option value="pilot-check">T12-Pilot mit kleineren Kacheln</option>
+                <option value="network-focused">Gesamtes Kantonsstrassennetz</option>
+            </select>
+            <button id="index-photos" type="button" disabled>Fotopositionen zählen</button>
+            <button id="pilot-photos" type="button" disabled>Pilotbilder abrufen</button>
+            <button id="export-batch" type="button" disabled>Nächstes Netzpaket abrufen</button>
+            <button id="export-all" type="button" disabled>Alle Netzpakete abrufen</button>
+            <button id="export-stop" type="button" hidden>Netzexport pausieren</button>
+            <p id="export-status" role="status"></p>
+        </div>
+        <div id="road-export" hidden>
+            <p id="road-status" role="status">Melde dich im Orbit Viewer an, um den Export zu starten.</p>
+            <button id="road-resume" type="button" hidden>Export fortsetzen</button>
+        </div>
     </header>
     <main id="viewer-panel" aria-label="Orbit Viewer">
         <div id="orbit-viewer"></div>
