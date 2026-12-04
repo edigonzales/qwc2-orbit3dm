@@ -1,70 +1,71 @@
-# Orbit3DM in den Solothurner Web GIS Client integrieren
+# Orbit3DM in der Solothurner QWC2-App
 
-Der Plugin-Code gehört ins SO!GIS-Viewer-Repository. Die Freischaltung für
-`geo.so.ch/map` erfolgt im Pipeline-Repository über das QWC-Konfigurationstemplate.
+Die Integration wurde mit `qwc-services/sogis-qwc2-app` auf `2026-lts`
+(`fc0e440`), QWC2 `2026.0.30` und Node 22 geprüft.
+[Solothurner QWC2-Anwendung](https://github.com/qwc-services/sogis-qwc2-app/tree/2026-lts)
 
-## 1. Prototyp bauen und prüfen
+## Plugin einbinden
 
-Die folgenden Befehle laufen im Repository `qwc2-orbit3dm` mit Node.js 22.
+Den Ordner `frontend/plugins/Orbit3DM/` in der Host-App unter
+`js/plugins/Orbit3DM/` ablegen. Die Komponente lädt ihr CSS über den
+vorhandenen Webpack-Loader. In `js/appConfig.js` ergänzen.
 
-```sh
-npm run setup
-npm test
-npm run build
+```js
+import Orbit3DMPlugin from './plugins/Orbit3DM/Orbit3DM';
+
+// In pluginsDef.plugins neben den bestehenden Plugins
+// Orbit3DMPlugin,
 ```
 
-`setup` installiert die gepinnten Frontend-Abhängigkeiten und erzeugt die
-QWC-Iconfont. Der Build erstellt die statische Demo in `frontend/prod/`.
-Sie lässt sich über einen Webserver öffnen und verwendet die öffentlichen
-Solothurner Kartendienste sowie die bestehende Orbit-Publikation. Für SO!GIS
-wird der Plugin-Quellcode beim Build des bestehenden Viewers mitgebündelt.
+Diesen Eintrag an `plugins.common` in `static/config.json` anhängen.
 
-## 2. Plugin in SO!GIS einbauen
-
-Der geprüfte Ausgangspunkt ist der Viewer-Tag `v2026.15-lts`. Das
-Pipeline-Archiv referenziert ihn für Test, Integration und Produktion. Er
-verwendet wie der Prototyp `qwc2-lts` in Version `2026.0.30`.
-[SO!GIS-Viewer am Release-Tag](https://github.com/qwc-services/sogis-qwc2-app/tree/v2026.15-lts)
-
-| Quelle in diesem Repo | Ziel im SO!GIS-Viewer |
-| --- | --- |
-| [`frontend/js/Orbit3DM.jsx`](../frontend/js/Orbit3DM.jsx) | `js/plugins/Orbit3DM.jsx` |
-| [`frontend/js/Orbit3DM.css`](../frontend/js/Orbit3DM.css) | `js/plugins/Orbit3DM.css` |
-| [`frontend/js/orbit/sdk.js`](../frontend/js/orbit/sdk.js) | `js/plugins/orbit/sdk.js` |
-| [`frontend/js/orbit/geometry.mjs`](../frontend/js/orbit/geometry.mjs) | `js/plugins/orbit/geometry.mjs` |
-| [`messages.orbit3dm` aus `de-CH_overrides.json`](../frontend/static/translations/de-CH_overrides.json) | In `static/translations/de-CH.json` unter `messages` ergänzen |
-
-In `js/appConfig.js` eine Wrapper-Komponente als `Orbit3DMPlugin` unter
-`pluginsDef.plugins` eintragen. In `js/app.jsx` den gemeinsamen
-Sichtbarkeitszustand über einen React-Context um `StandardApp` bereitstellen.
-Der Wrapper reicht `visible` und `onVisibilityChange` an `Orbit3DM` weiter.
-In der bestehenden `SoTopBarPlugin`-Registrierung den `AppMenu`-Anschlusspunkt
-mit einem Wrapper belegen, der in `openExternalUrl` den Befehl
-`orbit3dm:open` abfängt und den Viewer öffnet. Die Menüeinträge stammen aus
-der Laufzeitkonfiguration in Schritt 3. Andere URLs gehen an den bisherigen
-Handler. So verwenden Kameraknopf und Menü denselben Zustand.
-[Plugin-Registrierung im SO!GIS-Viewer](https://github.com/qwc-services/sogis-qwc2-app/blob/v2026.15-lts/js/appConfig.js) · [Context und Menüanbindung im Prototyp](../frontend/js/app.jsx)
-
-Im SO!GIS-Build die Solothurner Standardpublikation verwenden. Die
-Fixture- und Bentley-Profile dienen der lokalen Entwicklung. Für den Wechsel
-zwischen rechter und unterer Dockseite die
-[Korrektur für `ResizeableWindow`](../frontend/server/qwc-compat-loader.cjs)
-als gezielte Webpack-Loader-Regel für diese QWC-Komponente übernehmen.
-
-Der SO!GIS-Build läuft im Viewer-Repository. Die Pipeline des geprüften
-Release-Tags verwendet Node.js 24.
-
-```sh
-npm ci
-npm run prod
+```json
+{
+  "name": "Orbit3DM",
+  "cfg": {
+    "publisher": "https://www.digitalmaps.ch",
+    "publication": "150449_Kantonsstrassen_Solothurn",
+    "searchRadius": 50,
+    "buttonPosition": 5
+  }
+}
 ```
 
-Das bestehende Dockerfile kopiert `prod/` ins Image unter `/qwc2`.
-Den Build mit einem neuen Release-Tag in der vom Deployment verwendeten
-Registry veröffentlichen.
-[Viewer-Build-Pipeline](https://github.com/qwc-services/sogis-qwc2-app/blob/v2026.15-lts/.github/workflows/main.yml) · [Viewer-Dockerfile](https://github.com/qwc-services/sogis-qwc2-app/blob/v2026.15-lts/Dockerfile)
+Die Sprachdateien `de-CH_overrides.json` und `en-US_overrides.json` aus
+`frontend/static/translations/` nach `static/translations/` übernehmen.
+Existieren gleichnamige Dateien, den Block `messages.orbit3dm` ergänzen.
+`loadTranslationOverrides` in der Host-Konfiguration auf `true` setzen.
+Damit ist die Integration über den Kameraknopf vollständig.
 
-## 3. Plugin für `geo.so.ch/map` freischalten
+Für den zusätzlichen Eintrag **Werkzeuge → Strassenbilder** den vorhandenen
+`AppMenu`-Import in `js/appConfig.js` durch den optionalen Anschluss ersetzen.
+Der bestehende `SoTopBarPlugin({AppMenu: AppMenu, …})` kann so bleiben.
+
+```js
+import AppMenu from './plugins/Orbit3DM/OrbitAppMenu';
+```
+
+In der Desktop-TopBar `cfg.appMenuClearsTask` auf `false` setzen und in
+`cfg.menuItems` unter `Tools.subitems` ergänzen.
+
+```json
+{"key": "Orbit3DM", "title": "orbit3dm.title", "icon": "camera"}
+```
+
+## Temporäre Fixture-Abnahme
+
+1. Den genannten Host-Zweig in einem temporären Verzeichnis klonen und die Änderungen oben anwenden.
+2. `frontend/js/fixture.js` und `fixture.css` nach `js/` im Host kopieren. Im kopierten JavaScript den Geometrieimport auf `./plugins/Orbit3DM/geometry.mjs` ändern. In `js/appConfig.js` testweise `import {createFixtureViewer} from './fixture';` und `pluginsDef.cfg.Orbit3DMPlugin: {createViewer: createFixtureViewer}` ergänzen.
+3. Im lokalen Checkout den Matomo-Scriptblock aus `index.html` entfernen. `npm ci --include=dev` ausführen. Für die Themen-Generierung ohne SOGIS-Backend eine Datei `themesConfig.audit.json` mit `{"themes":{"items":[],"subdirs":[],"backgroundLayers":[]}}` anlegen und `QWC2_THEMES_CONFIG=themesConfig.audit.json npm run build` ausführen.
+4. Das bereits erzeugte `frontend/prod/themes.json` aus dem Orbit3DM-Repository nach `prod/themes.json` im Host kopieren. Es enthält das öffentliche Solothurner Thema mit Rötistrasse als Kartenmitte. Den Host mit `python3 -m http.server 8092 --bind 127.0.0.1 --directory prod` lokal bereitstellen.
+5. In der Karte über den Kameraknopf öffnen und **Kartenmitte** wählen. Unter **Werkzeuge** das Messwerkzeug öffnen. Die Kartenwahl im Plugin bleibt gesperrt. Schliessen und über **Werkzeuge → Strassenbilder** wieder öffnen. Das Bild und das aktive Messwerkzeug bleiben erhalten.
+
+Der echte Host baute erfolgreich und zeigte das Fixture an der Rötistrasse.
+Kameraknopf, Menüeintrag, konkurrierendes Messwerkzeug und Wiederöffnen
+wurden im lokalen Host geprüft. Die geschützte Publikation wurde separat in
+Safari mit dem Prototyp geprüft. [R1-Abnahme](r1-audit.md)
+
+## Plugin für `geo.so.ch/map` freischalten
 
 Im Pipeline-Repository
 [`api_webgisclient/qwc-service/sql2json/template.json`](https://github.com/sogis/pipelines/blob/master/api_webgisclient/qwc-service/sql2json/template.json)
@@ -73,8 +74,8 @@ Eintrag zu den vorhandenen Listen hinzu.
 
 | Liste | Eintrag |
 | --- | --- |
-| `desktop` | `{"name": "Orbit3DM", "cfg": {"buttonPosition": 5}}` |
-| `mobile` | `{"name": "Orbit3DM", "cfg": {"buttonPosition": 3}}` |
+| `desktop` | `{"name": "Orbit3DM", "cfg": {"publisher": "https://www.digitalmaps.ch", "publication": "150449_Kantonsstrassen_Solothurn", "buttonPosition": 5}}` |
+| `mobile` | `{"name": "Orbit3DM", "cfg": {"publisher": "https://www.digitalmaps.ch", "publication": "150449_Kantonsstrassen_Solothurn", "buttonPosition": 3}}` |
 
 In beiden Listen gehört der folgende Menüeintrag unter
 `TopBar → cfg.menuItems → Tools → subitems`. Er erscheint als
@@ -84,8 +85,7 @@ In beiden Listen gehört der folgende Menüeintrag unter
 {
   "key": "Orbit3DM",
   "icon": "camera",
-  "title": "orbit3dm.title",
-  "url": "orbit3dm:open"
+  "title": "orbit3dm.title"
 }
 ```
 
@@ -95,7 +95,19 @@ erzeugt pro Tenant eine `mapViewerConfig.json`. Der Browser erhält die
 Konfiguration von `qwc-service` unter `/map/config.json`.
 [Konfigurationserzeugung in Jenkins](https://github.com/sogis/jenkins-shared-libs/blob/7274c4ab439d5513919036c411b9a8187199b1c6/vars/createConfigs.groovy)
 
-## 4. Ausrollen und prüfen
+## Ausrollen und prüfen
+
+Den produktiven Build im Viewer-Repository ausführen. Der zuvor geprüfte
+Release-Tag `v2026.15-lts` verwendet dafür Node.js 24.
+
+```sh
+npm ci
+npm run prod
+```
+
+Das Dockerfile kopiert `prod/` nach `/qwc2` ins Image. Den Build mit einem
+neuen Release-Tag in der Registry des Deployments veröffentlichen.
+[Viewer-Build-Pipeline](https://github.com/qwc-services/sogis-qwc2-app/blob/v2026.15-lts/.github/workflows/main.yml) · [Viewer-Dockerfile](https://github.com/qwc-services/sogis-qwc2-app/blob/v2026.15-lts/Dockerfile)
 
 1. Im Pipeline-Branch den neuen Image-Tag in
    [`api_webgisclient/qwc-service/deployment/qwc-service_deployment_integration.params`](https://github.com/sogis/pipelines/blob/master/api_webgisclient/qwc-service/deployment/qwc-service_deployment_integration.params)

@@ -30,7 +30,7 @@ from orbit_inventory import read_axes, station_direction, tile_segments
 from road_metadata import CSV_COLUMNS, ExifTool, ExifToolError, camera_angles, load_utc_config, make_metadata, utc_time
 
 
-ROOT = Path(__file__).resolve().parent.parent
+STATIC_ROOT = Path(__file__).resolve().parents[1] / "examples" / "sdk"
 DOWNLOADS = Path.home() / "Downloads"
 INDEX = DOWNLOADS / "orbit-panorama-export/fotoindex.sqlite"
 ESTIMATED_BYTES = 2_180_000
@@ -435,7 +435,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(result)
         elif (name := path.lstrip("/") or "index.html") in ASSETS:
             mime = "text/html" if name.endswith(".html") else "text/javascript"
-            self.respond(200, (ROOT / name).read_bytes(), f"{mime}; charset=utf-8")
+            self.respond(200, (STATIC_ROOT / name).read_bytes(), f"{mime}; charset=utf-8")
         else:
             self.send_error(404)
 

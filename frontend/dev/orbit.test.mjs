@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {createRequire} from 'node:module';
 import test from 'node:test';
 
-import {cameraFeatures, nearestFootprint, square} from '../js/orbit/geometry.mjs';
+import {cameraFeatures, nearestFootprint, orbitMapCrs, square} from '../plugins/Orbit3DM/geometry.mjs';
 
 const require = createRequire(import.meta.url);
 const {adaptConfig, adaptThemes, createRemoteMiddleware, isPublicRead} = require('../server/remote.cjs');
 const {createStaticConfiguration} = require('../server/static-config.cjs');
-const qwcCompatibility = require('../server/qwc-compat-loader.cjs');
 const point = (x, y, id, symbolName = 'circle_filled') => ({
     objectType: 'footprint', symbolName, objectId: id, spatialPoint: {x, y, crs: '2056'}
 });
@@ -22,12 +20,15 @@ test('50 m in LV95 mit sphärischen Footprints und stabiler Auswahl', () => {
         point(5, 0, 'planar', 'square_filled'), point(50, 0, 'grenze'), point(10, 0, 'z'), point(-10, 0, 'a')
     ], [0, 0]).objectId, 'a');
     assert.equal(nearestFootprint([point(30, 40, 'grenze')], [0, 0]).objectId, 'grenze');
+    assert.equal(nearestFootprint([point(30, 40, 'grenze')], [0, 0], 30), null);
+    assert.equal(nearestFootprint([{...point(1, 1, 'lonlat'), spatialPoint: {x: 1, y: 1, crs: '4326'}}], [0, 0]), null);
 });
 
 test('Blickkeil folgt der Drehung bei gleichbleibender Kamera', () => {
     const north = cameraFeatures({x: 100, y: 200, pan: 0, fov: 60});
     const east = cameraFeatures({x: 100, y: 200, pan: 90, fov: 60});
     assert.deepEqual(north[1], east[1]);
+    assert.deepEqual(north.map(feature => feature.crs), [orbitMapCrs, orbitMapCrs]);
     assert.deepEqual(north[0].geometry.coordinates[0][5], [100, 222]);
     assert.deepEqual(east[0].geometry.coordinates[0][5], [122, 200]);
 });
@@ -63,9 +64,13 @@ test('Die Dev-Konfiguration registriert Karte und Viewer ohne Editierfunktionen'
     const topbar = {name: 'TopBar', cfg: {menuItems: [{key: 'LayerTree'}, tools]}};
     const entries = [topbar, {name: 'Editing'}, {name: 'OrbitDevLayers'}];
     const config = adaptConfig({plugins: {desktop: entries, mobile: entries}, editServiceUrl: '/api/data/v1/'});
-    const menu = {name: 'TopBar', cfg: {menuItems: [{key: 'LayerTree'}, {...tools, subitems: []}]}};
-    assert.deepEqual(config.plugins.desktop, [menu, {name: 'Orbit3DM', cfg: {buttonPosition: 5}}]);
-    assert.deepEqual(config.plugins.mobile, [menu, {name: 'Orbit3DM', cfg: {buttonPosition: 3}}]);
+    const orbitItem = {key: 'Orbit3DM', title: 'orbit3dm.title', icon: 'camera'};
+    const menu = {name: 'TopBar', cfg: {appMenuClearsTask: false,
+        menuItems: [{key: 'LayerTree'}, {...tools, subitems: [orbitItem]}]}};
+    const orbit = buttonPosition => ({name: 'Orbit3DM', cfg: {publisher: 'https://www.digitalmaps.ch',
+        publication: '150449_Kantonsstrassen_Solothurn', buttonPosition}});
+    assert.deepEqual(config.plugins.desktop, [menu, orbit(5)]);
+    assert.deepEqual(config.plugins.mobile, [menu, orbit(3)]);
     assert.equal('editServiceUrl' in config, false);
 });
 
@@ -99,10 +104,4 @@ test('Der statische Build verwendet öffentliche Solothurner Dienste und relativ
     assert.equal(theme.featureInfoUrl, 'https://geo.so.ch/api/v1/featureinfo/somap');
     assert.deepEqual(theme.sublayers, [{name: 'example'}]);
     assert.equal(output.themes.themes.backgroundLayers[0].url, 'https://geo.so.ch' + tile);
-});
-
-test('Die QWC-Integration aktualisiert den Kartenrand bei einem Wechsel der Dockseite', () => {
-    const resourcePath = require.resolve('qwc2-lts/components/ResizeableWindow.js');
-    assert.match(qwcCompatibility(readFileSync(resourcePath, 'utf8')),
-        /splitScreenWhenDocked && \(this\.props\.dockable !== prevProps\.dockable/);
 });

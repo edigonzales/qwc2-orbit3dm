@@ -17,10 +17,23 @@ function adaptConfig(input) {
     for (const device of ['desktop', 'mobile']) {
         const entries = config.plugins[device].filter(entry => publicPlugins.has(entry.name));
         const topbar = entries.find(entry => entry.name === 'TopBar');
-        if (topbar) topbar.cfg.menuItems = filterMenu(topbar.cfg.menuItems || []);
+        if (topbar) {
+            const items = filterMenu(topbar.cfg.menuItems || []);
+            let tools = items.find(item => item.key === 'Tools');
+            if (!tools) {
+                tools = {key: 'Tools', icon: 'tools', subitems: []};
+                items.push(tools);
+            }
+            tools.subitems = [...(tools.subitems || []), {key: 'Orbit3DM', title: 'orbit3dm.title', icon: 'camera'}];
+            topbar.cfg = {...topbar.cfg, appMenuClearsTask: false, menuItems: items};
+        }
         config.plugins[device] = [
             ...entries,
-            {name: 'Orbit3DM', cfg: {buttonPosition: device === 'desktop' ? 5 : 3}}
+            {name: 'Orbit3DM', cfg: {
+                publisher: 'https://www.digitalmaps.ch',
+                publication: '150449_Kantonsstrassen_Solothurn',
+                buttonPosition: device === 'desktop' ? 5 : 3
+            }}
         ];
     }
     for (const key of ['authServiceUrl', 'cccConfigService', 'startupTask', 'permalinkServiceUrl',

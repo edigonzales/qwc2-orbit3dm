@@ -1,0 +1,27 @@
+{
+  "messages": {
+    "orbit3dm": {
+      "title": "Street imagery",
+      "pick": "Choose imagery",
+      "center": "Map center",
+      "showCamera": "Show on map",
+      "viewOptions": "View",
+      "sidebar": "Orbit sidebar",
+      "sidebarUnavailable": "The Orbit sidebar is unavailable for this publication.",
+      "overview": "Overview map",
+      "pickPrompt": "Select a location on the map to find imagery.",
+      "pickWhileTaskActive": "Use the map center while another map tool is active.",
+      "demo": "Public Bentley demo · San Sebastián",
+      "previous": "Previous image remains visible",
+      "missing": "No imagery found within {0} m.",
+      "photoError": "The image could not be opened. Try again.",
+      "choose": "Choose a location on the map or use the map center.",
+      "loading": "Loading Orbit Viewer …",
+      "searching": "Finding imagery …",
+      "connecting": "Opening the public Bentley demo …",
+      "login": "Sign in to Orbit Viewer to open street imagery.",
+      "sdkError": "Orbit Viewer could not be loaded.",
+      "retry": "Try again"
+    }
+  }
+}

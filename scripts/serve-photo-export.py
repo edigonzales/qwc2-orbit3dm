@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from orbit_inventory import CANDIDATE_DISTANCE, distance_and_station, read_axes, station_direction, tile_segments
 
 
-ROOT = Path(__file__).resolve().parent.parent
+STATIC_ROOT = Path(__file__).resolve().parents[1] / "examples" / "sdk"
 STATIC_FILES = {"index.html", "app.js", "photo-export.mjs", "road-export.mjs"}
 SCOPES = {"pilot": (110, 250), "pilot-check": (110, 125), "network-focused": (None, 250)}
 BATCH_SIZE = 100
@@ -239,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
         name = request.path.lstrip("/") or "index.html"
         if name in STATIC_FILES:
             mime = "text/html" if name.endswith(".html") else "text/javascript"
-            self.send(200, (ROOT / name).read_bytes(), f"{mime}; charset=utf-8")
+            self.send(200, (STATIC_ROOT / name).read_bytes(), f"{mime}; charset=utf-8")
             return
         if name not in ("api/photo-plan", "api/photo-batch"):
             self.send_error(404)
