@@ -1,4 +1,4 @@
-"""UTC, camera orientation and the long-running ExifTool process for road exports."""
+"""Orbit display time, camera orientation and ExifTool for road exports."""
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -22,34 +22,10 @@ CSV_COLUMNS = (
 EPOCH = datetime(1980, 1, 6, tzinfo=timezone.utc)
 
 
-def utc_time(raw, basis):
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", raw):
+def orbit_display_time(raw):
+    if not isinstance(raw, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", raw):
         raise ValueError("Orbit-Zeitwert fehlt oder ist ungültig.")
-    value = EPOCH + timedelta(microseconds=int(Decimal(raw) * 1_000_000))
-    if basis == "gps":
-        value -= timedelta(seconds=18)
-        if value.year != 2025:
-            raise ValueError("Die GPS–UTC-Umrechnung ist für die Befahrung 2025 validiert.")
-    return value
-
-
-def load_utc_config(path, required=False):
-    if not path.is_file() and not required:
-        return {}
-    config = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(config, dict):
-        raise ValueError("Die UTC-Konfiguration muss ein Objekt pro Orbit-Ressourcen-ID enthalten.")
-    for resource, entry in config.items():
-        keys = {"basis", "photo_id", "orbit_timestamp", "utc", "source"}
-        if not isinstance(entry, dict) or any(
-                not isinstance(entry.get(key), str) or not entry[key].strip() for key in keys):
-            raise ValueError(f"UTC-Referenz für Ressource {resource} ist unvollständig.")
-        if entry["basis"] not in ("gps", "orbit-display"):
-            raise ValueError(f"Ressource {resource} braucht als Zeitbasis gps oder orbit-display.")
-        reference = datetime.fromisoformat(entry["utc"].replace("Z", "+00:00"))
-        if reference.utcoffset() is None or reference != utc_time(entry["orbit_timestamp"], entry["basis"]):
-            raise ValueError(f"UTC-Referenz für Ressource {resource} passt nicht zur Zeitbasis.")
-    return config
+    return EPOCH + timedelta(microseconds=int(Decimal(raw) * 1_000_000))
 
 
 def camera_angles(position, ray, gdal):
@@ -211,7 +187,13 @@ class ExifTool:
 
     def write_and_verify(self, source, output, row):
         expected = exif_tags(row)
-        self.execute([*(f"-{tag}={value}" for tag, value in expected.items()), "-o", self.name(output), self.name(source)])
+        gps_time_tag = "GPS:GPSTimeStamp"
+        hour, minute, seconds = expected[gps_time_tag].split(":")
+        microseconds = int(Decimal(seconds) * 1_000_000)
+        # Write the EXIF rationals directly to retain the exact fractional seconds.
+        gps_time_arg = f"-{gps_time_tag}#={hour}/1 {minute}/1 {microseconds}/1000000"
+        arguments = [f"-{tag}={value}" for tag, value in expected.items() if tag != gps_time_tag]
+        self.execute([*arguments, gps_time_arg, "-o", self.name(output), self.name(source)])
         response = self.execute([
             "-G1", "-n", "-j", "-FileType", "-ImageWidth", "-ImageHeight",
             *(f"-{tag}" for tag in expected), self.name(output),
@@ -226,7 +208,7 @@ class ExifTool:
                 observed = actual[tag]
                 if isinstance(value, float):
                     equal = isclose(float(observed), value, rel_tol=0, abs_tol=1e-7)
-                elif tag == "GPS:GPSTimeStamp":
+                elif tag == gps_time_tag:
                     actual_seconds, _, actual_fraction = str(observed).partition(".")
                     seconds, _, fraction = value.partition(".")
                     equal = actual_seconds == seconds and actual_fraction.rstrip("0") == fraction.rstrip("0")

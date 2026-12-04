@@ -102,68 +102,26 @@ Exportgrenze beträgt horizontal 10 m.
 ```sh
 cd ~/sources/qwc2-orbit3dm
 python3 scripts/road-export.py list
-python3 scripts/road-export.py plan --axes 110
-python3 scripts/road-export.py plan --axes 1,110
+python3 scripts/road-export.py plan --axes 110,128,260
+python3 scripts/road-export.py export --axes 110,260 \
+  --output "$HOME/Downloads/orbit-panorama-export/strassen"
 ```
 
 `list` zeigt die 356 FIDs aus dem GeoPackage samt Anzahl. `plan` zeigt
 die Bildzahl, den geschätzten Platzbedarf, die Abdeckung nach Fahrtrichtung
-und die Ressourcen mit fehlender UTC-Referenz. Die Richtung ergibt sich aus
+und die Orbit-Ressourcen. Für den Export genügt die FID auch bei Achsen mit
+mehreren Ressourcen. Die Richtung ergibt sich aus
 der Bildreihenfolge und der Station entlang der Achse. Kurze oder
 uneindeutige Läufe werden unter `unklar` mit exportiert.
 
-### UTC je Orbit-Ressource bestätigen
+### Aufnahmezeit
 
-Die Orbit-Anzeigezeit wurde bei den Testpaketen provisorisch verwendet.
-Für den Export mit bestätigter Zeit benötigt jede Orbit-Ressource eine unabhängig
-bestätigte UTC-Aufnahmezeit für dieselbe Foto-ID, zum Beispiel aus der
-Originaltrajektorie mit dokumentierter Zeitbasis. Vergleiche sie mit dem
-Orbit-Rohzeitwert des Fotos. Die Referenzdatei heisst standardmässig
-`utc-ressourcen.json` neben `fotoindex.sqlite`. Mit `--utc-config` kannst
-du einen anderen Pfad übergeben.
-
-Für bereits abgerufene Netzpakete stehen die Rohwerte in `network_image`.
-Die Rohwerte des T12-Piloten liegen in `pilot`.
-
-```sh
-sqlite3 -header -column "$HOME/Downloads/orbit-panorama-export/fotoindex.sqlite" \
-  "SELECT id, orbit_timestamp FROM pilot WHERE resource='1054' LIMIT 10;"
-```
-
-Das Beispiel zeigt das Format mit fiktiver Ressourcen- und Foto-ID.
-
-```json
-{
-  "Ressourcen-ID": {
-    "basis": "gps",
-    "photo_id": "Foto-ID der Referenzaufnahme",
-    "orbit_timestamp": "1425734001.005",
-    "utc": "2025-03-11T13:13:03.005Z",
-    "source": "Bezeichnung der unabhängigen UTC-Quelle"
-  }
-}
-```
-
-`gps` zieht für die Befahrung 2025 18 Sekunden vom GPS-Zeitwert ab.
-`orbit-display` übernimmt den Rohwert ohne diese Korrektur und setzt
-voraus, dass er mit der unabhängigen UTC-Referenz übereinstimmt.
-Das Skript prüft die Rechnung anhand des Referenzeintrags. Ressourcen
-ohne Bestätigung bleiben im Prüfbericht offen.
-
-Für einen vorläufigen Export lässt sich die Orbit-Anzeigezeit für eine
-bestimmte Ressource freigeben. Für FID 110 ist das `1054`.
-
-```sh
-python3 scripts/road-export.py export --axes 110 --workers 2 \
-  --use-orbit-display-time 1054 --metadata-backend docker \
-  --output "$HOME/Downloads/orbit-panorama-export/fid-110-orbit-zeit"
-```
-
-Die Zeit wird ohne Abzug im UTC-Format in JPEG und CSV geschrieben. Sollte
-der Orbit-Rohwert GPS-Zeit sein, liegen die Zeiten der Befahrung 2025 dadurch
-18 Sekunden zu spät. `fotoindex.csv` und `pruefbericht.json` weisen diese
-Zeitbasis als vorläufig aus. Für `retry` im selben Ordner gib die Option
-erneut an. Ein bestätigter Eintrag in `utc-ressourcen.json` hat Vorrang.
+Der Strassenexport übernimmt die Orbit-Anzeigezeit samt Sekundenbruchteilen
+im UTC-Format in JPEG und `panoramax.csv`. `fotoindex.csv` und
+`pruefbericht.json` weisen die Zeitbasis als vorläufig aus. Falls der
+Orbit-Rohwert GPS-Zeit ist, liegen die Uhrzeiten der Befahrung 2025 um
+18 Sekunden zu spät. Reihenfolge und Zeitabstände innerhalb eines
+Befahrungslaufs bleiben erhalten.
 
 ### Lokal schreiben oder Docker wiederverwenden
 
@@ -230,11 +188,12 @@ python3 scripts/road-export.py retry --axes 110,1 --workers 2 \
   --output "$output" --metadata-backend docker
 ```
 
-`export` setzt bei ausstehenden Bildern fort. `retry` holt gemeldete Fehler
+`export` setzt bei ausstehenden Bildern fort. `retry` holt gemeldete Fehler,
+darunter fehlende oder ungültige Orbit-Zeitwerte,
 sowie zuvor geprüfte JPEGs, die fehlen oder deren SHA-256-Prüfsumme sich
-geändert hat. Bestätigst du eine zuvor fehlende UTC-Referenz, starte
-`export` für die betreffenden FIDs. Beide Befehle nutzen denselben
-Ausgabeordner und dieselbe Fortschrittsdatenbank.
+geändert hat. Beide Befehle nutzen denselben Ausgabeordner und dieselbe
+Fortschrittsdatenbank. Beim nächsten Export der ausgewählten FIDs werden
+JPEGs mit einer früheren Zeitkorrektur erneut abgerufen und aktualisiert.
 
 `--workers` erlaubt bis zu vier gleichzeitige Orbit-Abrufe innerhalb einer
 Ressource. Die Metadaten schreibt ein einzelner ExifTool-Prozess. Miss
