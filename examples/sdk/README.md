@@ -171,12 +171,15 @@ Orbit Viewer an. Das Skript startet nach dem Öffnen der Publikation.
 Der Export verarbeitet die Achsen in der angegebenen Reihenfolge.
 Ist der Port belegt, wähle beispielsweise `--port 8766`.
 
-Bei einer abgelaufenen Sitzung versucht der Viewer, die Orbit-Sitzung
-über das SDK zu erneuern. Falls Orbit eine erneute Anmeldung verlangt,
-bleibt der Fortschritt erhalten. Melde dich im selben Safari-Tab erneut
-an oder lade ihn neu. Falls das Terminal gestoppt wurde, starte denselben
-Exportbefehl erneut und öffne die ausgegebene URL. Das Skript verwendet
-die persönliche Anmeldung im Viewer und speichert keine Zugangsdaten.
+Bei einer abgelaufenen Orbit-Sitzung startet der Export automatisch eine
+Erneuerung über das SDK und setzt bei den ausstehenden Bildern fort.
+Bei vorübergehenden Fehlern probiert er die Erneuerung mit Wartezeiten
+erneut. Falls Orbit eine erneute Anmeldung verlangt oder die Erneuerung
+scheitert, bleibt der Fortschritt gespeichert. Melde dich im selben
+Safari-Tab erneut an oder lade ihn neu. Safari und der Mac müssen für
+einen unbeaufsichtigten Export aktiv bleiben. Falls das Terminal gestoppt
+wurde, starte denselben Exportbefehl erneut und öffne die ausgegebene URL.
+Das Skript verwendet die persönliche Anmeldung im Viewer.
 
 ### Kontrolle und Wiederholung
 

@@ -21,20 +21,30 @@ export function processedProjection(photo) {
 }
 
 const SESSION_ERRORS = new Set([
-    "closed_due_to_inactivity", "closed_due_to_sdk", "not_logged_in", "invalid_session", "renew_session_failed",
+    "closed_due_to_inactivity", "closed_due_to_sdk", "not_logged_in", "invalid_session", "renew_session_failed", "http_401",
 ]);
+const LOGIN_ERRORS = new Set([
+    "invalid_credentials", "invalid_grant", "password_force_change", "publication_no_permission",
+    "publication_password_required", "publication_orbit_account_required", "publication_bentley_account_required",
+]);
+const SESSION_RETRY_DELAYS = [0, 2000, 10000, 30000];
 
 export function orbitSessionExpired(viewer, error) {
-    return SESSION_ERRORS.has(viewer.Yie?.loginStore?.lastSessionError?.code) ||
-        SESSION_ERRORS.has(error?.code) || Number(error?.status ?? error?.statusCode ?? error?.code) === 401 ||
-        /\b401\b|unauthori[sz]ed|session (?:expired|closed)|not logged in/i.test(error?.message ?? "");
+    const loginStore = viewer.Yie?.loginStore;
+    return Boolean(loginStore?.lastSessionError) ||
+        loginStore?.activeLogin?.workspaceSession?.isValid?.() === false ||
+        SESSION_ERRORS.has(error?.code) ||
+        Number(error?.status ?? error?.statusCode ?? error?.rawResponse?.status ?? error?.code) === 401 ||
+        /\b401\b|unauthori[sz]ed|session (?:expired|closed)|not logged in/i.test(error?.errorMessage ?? error?.message ?? "");
 }
 
 async function sdkRequest(action, checkSession) {
     for (let attempt = 0; ; attempt++) {
         checkSession();
         try {
-            return await action();
+            const result = await action();
+            checkSession();
+            return result;
         } catch (error) {
             checkSession(error);
             const status = Number(error?.status ?? error?.statusCode ?? error?.code);
@@ -67,7 +77,7 @@ export function initializeRoadExport(viewer, crs) {
     let loader;
     let workspace = null;
     let running = false;
-    let reopened = false;
+    let renewalAttempts = 0;
     let completed = false;
 
     panel.hidden = false;
@@ -93,16 +103,40 @@ export function initializeRoadExport(viewer, crs) {
         if (workspace && previous) await deadline(previous.release()).catch(() => {});
     }
 
+    // A session can expire while the publication remains open in SDK 26.2.0.
+    // Reopen it through the same API the viewer uses to continue.
     async function recover() {
         loader = null;
-        if (!reopened && workspace && typeof viewer.openSession === "function") {
-            reopened = true;
+        const interruptedWorkspace = workspace;
+        const hasWorkspace = () => Boolean(workspace || viewer.Yie?.dataStore?.activeWorkspace);
+        const workspaceReopened = () => workspace && workspace !== interruptedWorkspace && !orbitSessionExpired(viewer);
+        const loginStore = viewer.Yie?.loginStore;
+        if (hasWorkspace() && typeof viewer.openSession === "function" &&
+            renewalAttempts < SESSION_RETRY_DELAYS.length) {
             await request("session", { session: "wieder verbinden" });
-            show("Orbit-Sitzung wird erneuert …");
-            const opened = await deadline(viewer.openSession(), 30000).catch(() => false);
-            if (opened && workspace) return true;
+            while (hasWorkspace() && renewalAttempts < SESSION_RETRY_DELAYS.length) {
+                const attempt = renewalAttempts++;
+                show(`Orbit-Sitzung wird automatisch erneuert · Versuch ${attempt + 1}/${SESSION_RETRY_DELAYS.length}`);
+                if (SESSION_RETRY_DELAYS[attempt]) await wait(SESSION_RETRY_DELAYS[attempt]);
+                if (workspaceReopened()) return true;
+                if (!hasWorkspace()) break;
+                if (workspace && workspace !== interruptedWorkspace && !orbitSessionExpired(viewer)) return true;
+                try {
+                    const opened = await deadline(viewer.openSession(), 20000);
+                    if (opened && hasWorkspace() && !orbitSessionExpired(viewer)) {
+                        workspace ??= {};
+                        return true;
+                    }
+                } catch (error) {
+                    if (LOGIN_ERRORS.has(error?.code) ||
+                        /no login available/i.test(error?.errorMessage ?? error?.message ?? "")) break;
+                }
+                // The SDK may only expose a rejected renewal on its login store.
+                if (LOGIN_ERRORS.has(loginStore?.lastLoginError?.code)) break;
+            }
         }
         await request("session", { session: "Anmeldung in Safari erforderlich" });
+        if (workspaceReopened()) return true;
         show("Melde dich im Orbit Viewer erneut an. Falls nötig, lade den Tab neu.", true);
         return false;
     }
@@ -127,7 +161,6 @@ export function initializeRoadExport(viewer, crs) {
                 const timestamp = photo.getNamedAttributeValue("OrbitTimestamp");
                 if (timestamp == null || timestamp === "") throw new Error("Orbit-Aufnahmezeit fehlt.");
                 const url = await sdkRequest(() => deadline(viewer.getPhoto(id), 30000), checkSession);
-                checkSession();
                 if (!url?.startsWith("data:image/jpeg;")) {
                     throw new Error("Kein verarbeitetes SDK-JPEG. Die Bildausrichtung ist offen.");
                 }
@@ -146,14 +179,15 @@ export function initializeRoadExport(viewer, crs) {
         if (results.some(result => !result.value.accepted)) {
             throw new Error("Die lokale Arbeitsgruppe ist abgelaufen. Fahre im selben Safari-Tab fort.");
         }
-        reopened = false;
+        renewalAttempts = 0;
     }
 
     async function run(resume = false) {
         if (running || completed) return;
         running = true;
         try {
-            while (workspace) {
+            while (true) {
+                if ((!workspace || orbitSessionExpired(viewer)) && !await recover()) return;
                 const wave = await request("next", { resume });
                 resume = false;
                 if (wave.busy) {
@@ -188,7 +222,6 @@ export function initializeRoadExport(viewer, crs) {
                     if (!await recover()) return;
                 }
             }
-            await recover();
         } catch (error) {
             show(error instanceof TypeError ? "Lokaler Exportserver nicht erreichbar. Prüfe das Terminal."
                 : error.message, true);
@@ -200,7 +233,7 @@ export function initializeRoadExport(viewer, crs) {
     viewer.onWorkspaceOpened.add(() => {
         workspace = {};
         loader = null;
-        reopened = false;
+        renewalAttempts = 0;
         void run();
     });
     viewer.onWorkspaceClosed.add(() => {
@@ -209,7 +242,8 @@ export function initializeRoadExport(viewer, crs) {
         if (!running && !completed) show("Melde dich im Orbit Viewer erneut an.");
     });
     resumeButton.addEventListener("click", () => {
-        if (workspace) void run(true);
-        else show("Melde dich im Orbit Viewer erneut an.");
+        if (running) return;
+        renewalAttempts = 0;
+        void run(true);
     });
 }
