@@ -103,6 +103,7 @@ Exportgrenze beträgt horizontal 10 m.
 cd ~/sources/qwc2-orbit3dm
 python3 scripts/road-export.py list
 python3 scripts/road-export.py plan --axes 110,128,260
+python3 scripts/road-export.py plan --axes '[21,40]'
 python3 scripts/road-export.py export --axes 110,260 \
   --output "$HOME/Downloads/orbit-panorama-export/strassen"
 ```
@@ -113,6 +114,12 @@ und die Orbit-Ressourcen. Für den Export genügt die FID auch bei Achsen mit
 mehreren Ressourcen. Die Richtung ergibt sich aus
 der Bildreihenfolge und der Station entlang der Achse. Kurze oder
 uneindeutige Läufe werden unter `unklar` mit exportiert.
+
+`plan`, `export` und `retry` akzeptieren bei `--axes` eine einzelne FID,
+eine Kommaliste oder einen inklusiven Bereich. `--axes 21,40` wählt genau
+diese zwei FIDs. `--axes '[21,40]'` wählt alle vorhandenen FIDs von 21 bis
+40 in aufsteigender Reihenfolge. Die Anführungszeichen schützen die
+eckigen Klammern vor der Shell.
 
 ### Aufnahmezeit
 

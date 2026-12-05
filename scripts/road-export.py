@@ -44,8 +44,14 @@ def readonly(path):
 
 
 def axes_arg(value):
+    interval = re.fullmatch(r"\[\s*([1-9][0-9]*)\s*,\s*([1-9][0-9]*)\s*\]", value)
+    if interval:
+        first, last = map(int, interval.groups())
+        if first > last:
+            raise argparse.ArgumentTypeError("Die erste FID im Bereich muss kleiner oder gleich der letzten sein.")
+        return range(first, last + 1)
     if not re.fullmatch(r"[1-9][0-9]*(?:,[1-9][0-9]*)*", value):
-        raise argparse.ArgumentTypeError("FIDs als Kommaliste angeben, z. B. 1,110.")
+        raise argparse.ArgumentTypeError("FIDs als Kommaliste (z. B. 21,40) oder Bereich (z. B. '[21,40]') angeben.")
     return list(dict.fromkeys(map(int, value.split(","))))
 
 
@@ -541,7 +547,8 @@ def main():
         command.add_argument("--gpkg", type=Path, default=DOWNLOADS / "achse.gpkg")
         command.add_argument("--index", type=Path, default=INDEX)
         if name != "list":
-            command.add_argument("--axes", type=axes_arg, required=True)
+            command.add_argument("--axes", type=axes_arg, required=True,
+                                 help="FID, Kommaliste (21,40) oder inklusiver Bereich ('[21,40]').")
         if name in ("export", "retry"):
             command.add_argument("--output", type=Path, required=True)
             command.add_argument("--metadata-backend", choices=("auto", "local", "docker"), default="auto")
@@ -564,6 +571,11 @@ def main():
             for fid, (number, name, count) in catalog.axes.items():
                 print(f"{fid}\t{number}\t{name}\t{count}")
             return
+        if isinstance(args.axes, range):
+            interval = args.axes
+            args.axes = [fid for fid in catalog.axes if fid in interval]
+            if not args.axes:
+                raise ValueError(f"Keine FIDs im Bereich {interval.start} bis {interval.stop - 1} gefunden.")
         unknown = set(args.axes).difference(catalog.axes)
         if unknown:
             raise ValueError(f"Unbekannte FIDs: {', '.join(map(str, sorted(unknown)))}")
