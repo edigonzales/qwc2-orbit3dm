@@ -205,14 +205,14 @@ geändert hat. Beide Befehle nutzen denselben Ausgabeordner und dieselbe
 Fortschrittsdatenbank. Beim nächsten Export der ausgewählten FIDs werden
 JPEGs mit einer früheren Zeitkorrektur erneut abgerufen und aktualisiert.
 
-`--workers` erlaubt bis zu vier gleichzeitige Orbit-Abrufe innerhalb einer
+`--workers` erlaubt bis zu acht gleichzeitige Orbit-Abrufe innerhalb einer
 Ressource. Die Metadaten schreibt ein einzelner ExifTool-Prozess. Miss
 die Rate vor dem Netzlauf mit gleich vielen Fotos und getrennten
 Ausgabeordnern. Der Browser meldet Bilder pro Minute und die Menge
 abgerufener JPEG-Daten.
 
 ```sh
-for workers in 1 2 4; do
+for workers in 1 2 4 6 8; do
   python3 scripts/road-export.py export --axes 110 --workers "$workers" --limit 30 \
     --output "$HOME/Downloads/orbit-panorama-export/benchmark-$workers"
 done

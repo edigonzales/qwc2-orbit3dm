@@ -556,7 +556,7 @@ def main():
             command.add_argument("--image", default="panoramax-exif:local")
             command.add_argument("--gdaltransform", type=Path)
             command.add_argument("--port", type=int, default=8765)
-            command.add_argument("--workers", type=int, choices=range(1, 5), default=1)
+            command.add_argument("--workers", type=int, choices=range(1, 9), default=1)
             command.add_argument("--limit", type=int, help="Höchstens so viele ausstehende Bilder bearbeiten.")
             command.add_argument("--pause-between-axes", action="store_true")
     commands.add_parser("status").add_argument("--output", type=Path, required=True)
