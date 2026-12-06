@@ -181,6 +181,11 @@ einen unbeaufsichtigten Export aktiv bleiben. Falls das Terminal gestoppt
 wurde, starte denselben Exportbefehl erneut und öffne die ausgegebene URL.
 Das Skript verwendet die persönliche Anmeldung im Viewer.
 
+Mit Orbit SDK 26.2.0 sendet der Strassenexport das JPEG direkt an den
+lokalen Server und spart die Base64-Zwischenkopie im Browser. Lädt Safari
+die Seite wegen hoher Speichernutzung neu, kann Orbit erneut nach der
+Anmeldung fragen. Der Export setzt danach am gespeicherten Stand fort.
+
 ### Kontrolle und Wiederholung
 
 Pro FID gibt es einen Ordner mit `fotoindex.csv` und `pruefbericht.json`.

@@ -20,6 +20,18 @@ export function processedProjection(photo) {
     return { crs: String(projection.getPositionCRS()), position: vector(position), ray: vector(ray) };
 }
 
+export async function readPanoramaJpeg(viewer, photo, id) {
+    // SDK 26.2.0 getPhoto() converts this processed JPEG blob to a Base64 data URL.
+    // The export already resolved the exact photo and can send the blob directly.
+    const snapshots = viewer.Yie?.snapshotStore;
+    if (viewer.getProperty?.("JS_SDK_VERSION") === "26.2.0" && typeof snapshots?.getPhotoBlob === "function") {
+        const blob = await snapshots.getPhotoBlob(null, photo);
+        return blob?.type === "image/jpeg" ? blob : null;
+    }
+    const url = await viewer.getPhoto(id);
+    return url?.startsWith("data:image/jpeg;") ? (await fetch(url)).blob() : null;
+}
+
 const SESSION_ERRORS = new Set([
     "closed_due_to_inactivity", "closed_due_to_sdk", "not_logged_in", "invalid_session", "renew_session_failed", "http_401",
 ]);
@@ -120,7 +132,6 @@ export function initializeRoadExport(viewer, crs) {
                 if (SESSION_RETRY_DELAYS[attempt]) await wait(SESSION_RETRY_DELAYS[attempt]);
                 if (workspaceReopened()) return true;
                 if (!hasWorkspace()) break;
-                if (workspace && workspace !== interruptedWorkspace && !orbitSessionExpired(viewer)) return true;
                 try {
                     const opened = await deadline(viewer.openSession(), 20000);
                     if (opened && hasWorkspace() && !orbitSessionExpired(viewer)) {
@@ -160,12 +171,11 @@ export function initializeRoadExport(viewer, crs) {
                 if (!photo) throw new Error("Orbit findet diese Foto-ID im Befahrungslauf nicht.");
                 const timestamp = photo.getNamedAttributeValue("OrbitTimestamp");
                 if (timestamp == null || timestamp === "") throw new Error("Orbit-Aufnahmezeit fehlt.");
-                const url = await sdkRequest(() => deadline(viewer.getPhoto(id), 30000), checkSession);
-                if (!url?.startsWith("data:image/jpeg;")) {
+                jpeg = await sdkRequest(() => deadline(readPanoramaJpeg(viewer, photo, id), 30000), checkSession);
+                if (!jpeg) {
                     throw new Error("Kein verarbeitetes SDK-JPEG. Die Bildausrichtung ist offen.");
                 }
                 fields = { ...keys, timestamp: String(timestamp), ...processedProjection(photo) };
-                jpeg = await (await fetch(url)).blob();
             } catch (error) {
                 if (error instanceof SessionEnded) throw error;
                 checkSession(error);
