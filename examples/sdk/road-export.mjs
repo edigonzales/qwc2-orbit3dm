@@ -21,12 +21,30 @@ export function processedProjection(photo) {
 }
 
 export async function readPanoramaJpeg(viewer, photo, id) {
-    // SDK 26.2.0 getPhoto() converts this processed JPEG blob to a Base64 data URL.
-    // The export already resolved the exact photo and can send the blob directly.
-    const snapshots = viewer.Yie?.snapshotStore;
-    if (viewer.getProperty?.("JS_SDK_VERSION") === "26.2.0" && typeof snapshots?.getPhotoBlob === "function") {
-        const blob = await snapshots.getPhotoBlob(null, photo);
-        return blob?.type === "image/jpeg" ? blob : null;
+    if (viewer.getProperty?.("JS_SDK_VERSION") === "26.2.0") {
+        const sdk = viewer.Yie;
+        const resources = sdk?.dataStore?.activeWorkspace?.workspaceResources ?? [];
+        for (const resource of resources) {
+            const mobileResource = resource.managedResource?.constructor;
+            if (typeof mobileResource?.getPhotoImage !== "function") continue;
+            // Use the same processed image level and JPEG settings as SDK getPhoto().
+            const image = await mobileResource.getPhotoImage(photo, 0, null);
+            if (!image) return null;
+            const canvas = image.toCanvasElement();
+            try {
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
+                return blob?.type === "image/jpeg" ? blob : null;
+            } finally {
+                // Release the full-resolution backing store as soon as encoding completes.
+                canvas.width = 0;
+                canvas.height = 0;
+            }
+        }
+        const snapshots = sdk?.snapshotStore;
+        if (typeof snapshots?.getPhotoBlob === "function") {
+            const blob = await snapshots.getPhotoBlob(null, photo);
+            return blob?.type === "image/jpeg" ? blob : null;
+        }
     }
     const url = await viewer.getPhoto(id);
     return url?.startsWith("data:image/jpeg;") ? (await fetch(url)).blob() : null;
