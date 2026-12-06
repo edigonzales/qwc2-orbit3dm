@@ -20,6 +20,113 @@ export function processedProjection(photo) {
     return { crs: String(projection.getPositionCRS()), position: vector(position), ray: vector(ray) };
 }
 
+function reuseTileCanvas(ImageType, decoding, trackTile) {
+    const fromImageElement = ImageType.fromImageElement;
+    if (typeof fromImageElement !== "function" || typeof ImageType.prototype?.createGraphics !== "function" ||
+        !ImageType.TYPE_3BYTE_RGB) return;
+
+    // The pinned SDK allocates a canvas for each tile it converts to a BufferedImage.
+    const graphics = new ImageType(1, 1, ImageType.TYPE_3BYTE_RGB).createGraphics();
+    const GraphicsType = graphics.constructor;
+    const context = graphics.getCanvasGraphics?.();
+    if (!context?.canvas || typeof GraphicsType.createCanvasGraphics !== "function") return;
+    const canvas = context.canvas;
+    const getImageData = context.getImageData.bind(context);
+    let readback;
+    context.getImageData = (...args) => {
+        const pixels = getImageData(...args);
+        readback = pixels.data.buffer;
+        return pixels;
+    };
+
+    const convertTile = function (element, alpha) {
+        const width = element?.width;
+        const height = element?.height;
+        if (!decoding() || !element?.src?.startsWith("blob:") || element.isConnected ||
+            !(width > 0 && width <= 1024 && height > 0 && height <= 1024)) {
+            return fromImageElement.call(this, element, alpha);
+        }
+        if (canvas.width < width) canvas.width = width;
+        if (canvas.height < height) canvas.height = height;
+        context.clearRect(0, 0, width, height);
+
+        // Keep the SDK's pixel conversion and confine the override to this synchronous call.
+        const createCanvasGraphics = GraphicsType.createCanvasGraphics;
+        GraphicsType.createCanvasGraphics = () => context;
+        try {
+            const image = fromImageElement.call(this, element, alpha);
+            trackTile(element, image);
+            return image;
+        } finally {
+            GraphicsType.createCanvasGraphics = createCanvasGraphics;
+            readback?.transfer?.(0);
+            readback = null;
+        }
+    };
+    ImageType.fromImageElement = convertTile;
+    return () => {
+        if (ImageType.fromImageElement === convertTile) ImageType.fromImageElement = fromImageElement;
+        canvas.width = 0;
+        canvas.height = 0;
+    };
+}
+
+export function createOrbitTileDecoder() {
+    let activeReads = 0;
+    let generation = 0;
+    let restore;
+    let convertedTile;
+
+    function trackTile(element, image) {
+        const tile = { element, image };
+        convertedTile = tile;
+        // Ignore conversions outside the export that have no matching SDK progress event.
+        queueMicrotask(() => {
+            if (convertedTile === tile) convertedTile = null;
+        });
+    }
+
+    const monitor = {
+        newTask() {},
+        position() {
+            // The SDK calls position synchronously after copying the tile into the panorama.
+            const tile = convertedTile;
+            convertedTile = null;
+            if (tile) {
+                URL.revokeObjectURL(tile.element.src);
+                tile.element.removeAttribute("src");
+                tile.image.imageElement = null;
+                tile.image.data.buffer.transfer?.(0);
+            }
+            return true;
+        },
+        finishTask() {},
+    };
+
+    return {
+        async read(load) {
+            const current = generation;
+            activeReads++;
+            try {
+                const image = await load(monitor);
+                if (image && restore === undefined && current === generation) {
+                    // A viewer with a different decoder can continue on its own SDK path.
+                    restore = reuseTileCanvas(image.constructor, () => activeReads > 0, trackTile) ?? null;
+                }
+                return image;
+            } finally {
+                activeReads--;
+            }
+        },
+        release() {
+            generation++;
+            restore?.();
+            restore = undefined;
+            convertedTile = null;
+        },
+    };
+}
+
 export function createPanoramaJpegEncoder() {
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d");
@@ -66,7 +173,7 @@ export function createPanoramaJpegEncoder() {
     };
 }
 
-export async function readPanoramaJpeg(viewer, photo, id, encoder) {
+export async function readPanoramaJpeg(viewer, photo, id, encoder, tiles) {
     if (viewer.getProperty?.("JS_SDK_VERSION") === "26.2.0") {
         const sdk = viewer.Yie;
         const resources = sdk?.dataStore?.activeWorkspace?.workspaceResources ?? [];
@@ -74,7 +181,7 @@ export async function readPanoramaJpeg(viewer, photo, id, encoder) {
             const mobileResource = resource.managedResource?.constructor;
             if (typeof mobileResource?.getPhotoImage !== "function") continue;
             // Use the same processed image level and JPEG settings as SDK getPhoto().
-            const image = await mobileResource.getPhotoImage(photo, 0, null);
+            const image = await tiles.read(monitor => mobileResource.getPhotoImage(photo, 0, monitor));
             return image ? encoder.encode(image) : null;
         }
         const snapshots = sdk?.snapshotStore;
@@ -142,6 +249,7 @@ export function initializeRoadExport(viewer, crs) {
     const resumeButton = document.getElementById("road-resume");
     const client = browserClient();
     const encoder = createPanoramaJpegEncoder();
+    const tiles = createOrbitTileDecoder();
     let loader;
     let workspace = null;
     let running = false;
@@ -227,7 +335,7 @@ export function initializeRoadExport(viewer, crs) {
                 if (!photo) throw new Error("Orbit findet diese Foto-ID im Befahrungslauf nicht.");
                 const timestamp = photo.getNamedAttributeValue("OrbitTimestamp");
                 if (timestamp == null || timestamp === "") throw new Error("Orbit-Aufnahmezeit fehlt.");
-                jpeg = await sdkRequest(() => deadline(readPanoramaJpeg(viewer, photo, id, encoder), 30000), checkSession);
+                jpeg = await sdkRequest(() => deadline(readPanoramaJpeg(viewer, photo, id, encoder, tiles), 30000), checkSession);
                 if (!jpeg) {
                     throw new Error("Kein verarbeitetes SDK-JPEG. Die Bildausrichtung ist offen.");
                 }
@@ -292,6 +400,7 @@ export function initializeRoadExport(viewer, crs) {
             show(error instanceof TypeError ? "Lokaler Exportserver nicht erreichbar. Prüfe das Terminal."
                 : error.message, true);
         } finally {
+            tiles.release();
             void encoder.release();
             running = false;
         }
