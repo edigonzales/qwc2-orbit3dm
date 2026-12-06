@@ -20,7 +20,53 @@ export function processedProjection(photo) {
     return { crs: String(projection.getPositionCRS()), position: vector(position), ray: vector(ray) };
 }
 
-export async function readPanoramaJpeg(viewer, photo, id) {
+export function createPanoramaJpegEncoder() {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    let pixels;
+    let pending = Promise.resolve();
+
+    return {
+        encode(image) {
+            // Download workers share one encoder and one RGBA buffer.
+            const result = pending.then(async () => {
+                const width = image.getWidth();
+                const height = image.getHeight();
+                const source = image.data;
+                try {
+                    if (pixels?.width !== width || pixels.height !== height) {
+                        canvas.width = width;
+                        canvas.height = height;
+                        pixels = context.createImageData(width, height);
+                    }
+                    image.readPixelsRGBA2(pixels.data);
+                } finally {
+                    // SDK 26.2.0 allocates a private BGR array for this decoded panorama.
+                    // Detach it after the copy so it can be reclaimed before JPEG encoding.
+                    const buffer = source?.buffer;
+                    if (source?.byteOffset === 0 && source.byteLength === buffer?.byteLength) {
+                        buffer.transfer?.(0);
+                    }
+                }
+                context.putImageData(pixels, 0, 0);
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
+                return blob?.type === "image/jpeg" ? blob : null;
+            });
+            pending = result.then(() => {}, () => {});
+            return result;
+        },
+        release() {
+            pending = pending.then(() => {
+                pixels = null;
+                canvas.width = 0;
+                canvas.height = 0;
+            });
+            return pending;
+        },
+    };
+}
+
+export async function readPanoramaJpeg(viewer, photo, id, encoder) {
     if (viewer.getProperty?.("JS_SDK_VERSION") === "26.2.0") {
         const sdk = viewer.Yie;
         const resources = sdk?.dataStore?.activeWorkspace?.workspaceResources ?? [];
@@ -29,16 +75,7 @@ export async function readPanoramaJpeg(viewer, photo, id) {
             if (typeof mobileResource?.getPhotoImage !== "function") continue;
             // Use the same processed image level and JPEG settings as SDK getPhoto().
             const image = await mobileResource.getPhotoImage(photo, 0, null);
-            if (!image) return null;
-            const canvas = image.toCanvasElement();
-            try {
-                const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
-                return blob?.type === "image/jpeg" ? blob : null;
-            } finally {
-                // Release the full-resolution backing store as soon as encoding completes.
-                canvas.width = 0;
-                canvas.height = 0;
-            }
+            return image ? encoder.encode(image) : null;
         }
         const snapshots = sdk?.snapshotStore;
         if (typeof snapshots?.getPhotoBlob === "function") {
@@ -104,6 +141,7 @@ export function initializeRoadExport(viewer, crs) {
     const status = document.getElementById("road-status");
     const resumeButton = document.getElementById("road-resume");
     const client = browserClient();
+    const encoder = createPanoramaJpegEncoder();
     let loader;
     let workspace = null;
     let running = false;
@@ -189,7 +227,7 @@ export function initializeRoadExport(viewer, crs) {
                 if (!photo) throw new Error("Orbit findet diese Foto-ID im Befahrungslauf nicht.");
                 const timestamp = photo.getNamedAttributeValue("OrbitTimestamp");
                 if (timestamp == null || timestamp === "") throw new Error("Orbit-Aufnahmezeit fehlt.");
-                jpeg = await sdkRequest(() => deadline(readPanoramaJpeg(viewer, photo, id), 30000), checkSession);
+                jpeg = await sdkRequest(() => deadline(readPanoramaJpeg(viewer, photo, id, encoder), 30000), checkSession);
                 if (!jpeg) {
                     throw new Error("Kein verarbeitetes SDK-JPEG. Die Bildausrichtung ist offen.");
                 }
@@ -254,6 +292,7 @@ export function initializeRoadExport(viewer, crs) {
             show(error instanceof TypeError ? "Lokaler Exportserver nicht erreichbar. Prüfe das Terminal."
                 : error.message, true);
         } finally {
+            void encoder.release();
             running = false;
         }
     }
